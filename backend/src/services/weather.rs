@@ -64,21 +64,27 @@ fn predict_rain_mlp(
     [r(0), r(1), r(2)]
 }
 
-/// Fetch live Open-Meteo 15-min rainfall + blend with 12-year trained MLP neural network (5-min cache).
+/// Fetch live Open-Meteo 15-min rainfall + blend with 12-year trained MLP neural network (15-sec live cadence).
 pub async fn get_rain_nowcast(state: &AppState) -> RainNowcast {
     {
         let guard = state.rain_cache.read().await;
         if let Some(cached) = guard.as_ref() {
-            if cached.fetched_at.elapsed() < Duration::from_secs(300) {
+            if cached.fetched_at.elapsed() < Duration::from_secs(15) {
                 return cached.nowcast.clone();
             }
         }
     }
+    refresh_rain_nowcast(state).await
+}
 
+/// Force-refresh live Open-Meteo weather, run rainfall_mlp_v1, and update online bias calibration.
+pub async fn refresh_rain_nowcast(state: &AppState) -> RainNowcast {
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&minutely_15=precipitation&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,rain&forecast_days=1&timezone=Asia%2FBangkok",
         state.cfg.phnom_penh_lat, state.cfg.phnom_penh_lng
     );
+
+    let prev_cached = { state.rain_cache.read().await.as_ref().map(|c| c.nowcast.clone()) };
 
     let nowcast = match reqwest::get(&url).await {
         Ok(resp) => match resp.json::<OpenMeteoResponse>().await {
@@ -124,22 +130,32 @@ pub async fn get_rain_nowcast(state: &AppState) -> RainNowcast {
                     .unwrap_or((om_steps[0], 0.0, 0.0, om_steps[0], om_steps[0], 75.0, 29.0, 10.0));
 
                 let mlp_preds = predict_rain_mlp(state, r0, r1, r2, r3sum, r6sum, rh, temp, wind);
+
+                // Online residual calibration: adapt MLP bias to live Open-Meteo error every 15s
+                let err = (om_steps[0] - mlp_preds[0]).clamp(-5.0, 5.0);
+                let bias = {
+                    let mut b = state.online_rain_bias.write().await;
+                    *b = ((*b * 0.85 + err * 0.15) * 1000.0).round() / 1000.0;
+                    *b
+                };
+
+                let adj = |v: f64| (((v + bias).max(0.0)) * 100.0).round() / 100.0;
                 let steps = vec![
                     om_steps[0],
-                    ((0.6 * om_steps[1] + 0.4 * mlp_preds[0]) * 100.0).round() / 100.0,
-                    ((0.5 * om_steps[2] + 0.5 * mlp_preds[1]) * 100.0).round() / 100.0,
-                    ((0.4 * om_steps[3] + 0.6 * mlp_preds[2]) * 100.0).round() / 100.0,
+                    ((0.6 * om_steps[1] + 0.4 * adj(mlp_preds[0])) * 100.0).round() / 100.0,
+                    ((0.5 * om_steps[2] + 0.5 * adj(mlp_preds[1])) * 100.0).round() / 100.0,
+                    ((0.4 * om_steps[3] + 0.6 * adj(mlp_preds[2])) * 100.0).round() / 100.0,
                 ];
                 RainNowcast {
                     mm_per_hr: steps[0],
                     steps_mm_per_hr: steps,
-                    model_next_hour_mm_hr: mlp_preds[2],
-                    source: "open-meteo+rainfall-mlp-2015-2026".to_string(),
+                    model_next_hour_mm_hr: adj(mlp_preds[2]),
+                    source: "open-meteo+rainfall-mlp-live-15s".to_string(),
                 }
             }
-            Err(_) => fallback_nowcast(state),
+            Err(_) => prev_cached.unwrap_or_else(|| fallback_nowcast(state)),
         },
-        Err(_) => fallback_nowcast(state),
+        Err(_) => prev_cached.unwrap_or_else(|| fallback_nowcast(state)),
     };
 
     let mut guard = state.rain_cache.write().await;

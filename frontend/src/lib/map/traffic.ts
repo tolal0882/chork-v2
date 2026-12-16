@@ -4,7 +4,10 @@ import { labelAnchorId } from './anchor';
 
 const LIVE_SOURCE = 'chrok-live-traffic';
 const LIVE_LAYER = 'chrok-live-traffic-flow';
+const LIVE_REFRESH_MS = 15_000;
 const liveCache = new Map<number, { ts: number; data: GeoJSON.FeatureCollection }>();
+let liveTrafficTimer: number | null = null;
+let liveTrafficCtx: { map: MapLibreMap; step: number } | null = null;
 
 function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollection {
   return {
@@ -17,14 +20,14 @@ function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollect
   };
 }
 
-function syncLiveTraffic(map: MapLibreMap, step: number): void {
+function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
   const cached = liveCache.get(step);
   const now = Date.now();
   const apply = (fc: GeoJSON.FeatureCollection) => {
     const src = map.getSource(LIVE_SOURCE) as GeoJSONSource | undefined;
     if (src) src.setData(fc);
   };
-  if (cached && now - cached.ts < 60_000) {
+  if (!force && cached && now - cached.ts < LIVE_REFRESH_MS) {
     apply(cached.data);
     return;
   }
@@ -34,6 +37,24 @@ function syncLiveTraffic(map: MapLibreMap, step: number): void {
     liveCache.set(step, { ts: Date.now(), data: fc });
     apply(fc);
   });
+}
+
+function setLiveTrafficPolling(map: MapLibreMap, step: number, active: boolean): void {
+  if (!active) {
+    liveTrafficCtx = null;
+    if (liveTrafficTimer !== null) {
+      window.clearInterval(liveTrafficTimer);
+      liveTrafficTimer = null;
+    }
+    return;
+  }
+  liveTrafficCtx = { map, step };
+  if (liveTrafficTimer === null) {
+    liveTrafficTimer = window.setInterval(() => {
+      if (!liveTrafficCtx) return;
+      syncLiveTraffic(liveTrafficCtx.map, liveTrafficCtx.step, true);
+    }, LIVE_REFRESH_MS);
+  }
 }
 
 /*
@@ -268,6 +289,7 @@ function removeLegacyLayer(map: MapLibreMap): void {
 }
 
 export function setTrafficVisibility(map: MapLibreMap, visible: boolean): void {
+  if (!visible) setLiveTrafficPolling(map, 0, false);
   [CASING_LAYER, FLOW_LAYER, LIVE_LAYER].forEach((id) => {
     if (!map.getLayer(id)) return;
     try {
@@ -359,5 +381,6 @@ export function ensureTrafficLayer(map: MapLibreMap, step: number, visible: bool
 
   updateTraffic(map, step, visible);
   if (map.getLayer(LIVE_LAYER)) map.setLayoutProperty(LIVE_LAYER, 'visibility', visibility);
+  setLiveTrafficPolling(map, step, visible);
   if (visible) syncLiveTraffic(map, step);
 }

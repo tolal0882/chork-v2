@@ -133,7 +133,7 @@ export function useDashboard() {
       });
     };
     refreshLive();
-    const timer = window.setInterval(refreshLive, 60_000);
+    const timer = window.setInterval(refreshLive, 15_000);
     return () => {
       active = false;
       window.clearInterval(timer);

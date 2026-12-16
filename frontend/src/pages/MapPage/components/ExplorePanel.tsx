@@ -34,11 +34,16 @@ export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocati
 
   useEffect(() => {
     let active = true;
-    fetchFloodImpact(step).then((zones) => {
-      if (active && zones?.length) setImpactZones(zones);
-    });
+    const refreshImpact = () => {
+      fetchFloodImpact(step).then((zones) => {
+        if (active && zones?.length) setImpactZones(zones);
+      });
+    };
+    refreshImpact();
+    const timer = window.setInterval(refreshImpact, 15_000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, [step]);
 

@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::RwLock;
@@ -135,6 +138,9 @@ pub struct AppState {
     pub edges: Arc<Vec<RoadEdge>>,
     pub users: Arc<RwLock<HashMap<String, UserAccount>>>,
     pub rain_cache: Arc<RwLock<Option<CachedRain>>>,
+    pub live_ticks: Arc<AtomicU64>,
+    pub last_tick_unix_s: Arc<AtomicU64>,
+    pub online_rain_bias: Arc<RwLock<f64>>,
 }
 
 impl AppState {
@@ -202,7 +208,19 @@ impl AppState {
             edges: Arc::new(graph.edges),
             users: Arc::new(RwLock::new(users)),
             rain_cache: Arc::new(RwLock::new(None)),
+            live_ticks: Arc::new(AtomicU64::new(0)),
+            last_tick_unix_s: Arc::new(AtomicU64::new(0)),
+            online_rain_bias: Arc::new(RwLock::new(0.0)),
         }
+    }
+
+    pub fn record_live_tick(&self) -> u64 {
+        let now_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.last_tick_unix_s.store(now_s, Ordering::Relaxed);
+        self.live_ticks.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Current Phnom Penh (UTC+7) fractional hour (0.0..24.0), month (1..12), and weekend flag.
