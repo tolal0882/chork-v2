@@ -12,6 +12,9 @@ import { MobileLogin } from './mobile/MobileLogin';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
 
+/** Phones: narrow screens, plus phones turned sideways (short and touch-driven). */
+const PHONE_QUERY = '(max-width: 767px), (max-height: 500px) and (pointer: coarse)';
+
 const DEFAULT_MASKS = { email: 'yo•••@example.com', phone: '+855 •• ••• 482' };
 
 function maskEmail(email: string): string {
@@ -28,10 +31,10 @@ export function LoginPage() {
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
   const toastId = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [phone, setPhone] = useState(() => matchMedia('(max-width: 767px)').matches);
+  const [phone, setPhone] = useState(() => matchMedia(PHONE_QUERY).matches);
 
   useEffect(() => {
-    const query = matchMedia('(max-width: 767px)');
+    const query = matchMedia(PHONE_QUERY);
     const sync = () => setPhone(query.matches);
     query.addEventListener('change', sync);
     return () => query.removeEventListener('change', sync);
