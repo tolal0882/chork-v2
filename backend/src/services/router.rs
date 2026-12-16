@@ -41,13 +41,14 @@ fn vehicle_road_factor(vehicle: &str, hw: &str) -> Option<f64> {
     match vehicle {
         "walk" => match hw {
             "motorway" => None,
-            "footway" | "pedestrian" | "path" | "living_street" => Some(0.95),
-            _ => Some(1.0),
+            "footway" | "pedestrian" | "path" | "living_street" => Some(0.92),
+            "residential" | "service" => Some(0.98),
+            _ => Some(1.05),
         },
         "moto" => match hw {
             "footway" | "pedestrian" | "path" => None,
-            "service" | "track" => Some(1.15),
-            "residential" | "living_street" | "unclassified" => Some(1.0),
+            "residential" | "living_street" | "unclassified" => Some(0.88),
+            "service" | "track" => Some(1.05),
             _ => Some(1.0),
         },
         "tuk" => match hw {
@@ -79,9 +80,17 @@ fn nearest_accessible_node(state: &AppState, lat: f64, lng: f64, vehicle: &str) 
     let mut best_idx = 0;
     let mut best_d2 = f64::INFINITY;
     for (i, n) in state.nodes.iter().enumerate() {
-        let ok = state.adj[i]
-            .iter()
-            .any(|&(_, eidx)| vehicle_road_factor(vehicle, &state.edges[eidx].hw).is_some());
+        // Avoid snapping onto disconnected dead-end footpaths or isolated 1-edge islands
+        if state.adj[i].len() < 2 {
+            continue;
+        }
+        let ok = state.adj[i].iter().any(|&(_, eidx)| {
+            let hw = state.edges[eidx].hw.as_str();
+            if vehicle == "walk" && (hw == "footway" || hw == "path" || hw == "pedestrian") {
+                return false;
+            }
+            vehicle_road_factor(vehicle, hw).is_some()
+        });
         if !ok {
             continue;
         }
