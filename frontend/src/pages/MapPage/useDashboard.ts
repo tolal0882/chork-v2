@@ -488,6 +488,7 @@ export function useDashboard() {
         return;
       }
       if (!route) return;
+      if (gpsStatus !== 'active') startGpsWatch(false);
       trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
       nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
       dispatch({ type: 'startNavigation' });

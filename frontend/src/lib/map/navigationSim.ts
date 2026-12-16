@@ -1,12 +1,13 @@
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import type { AppState, LatLng, NavRuntime, Position } from '../../types';
-import { alongPath } from '../geometry';
+import { HOME } from '../../data/places';
+import type { AppState, LatLng, NavRuntime, PathData, Position } from '../../types';
+import { alongPath, distanceMeters } from '../geometry';
 import { NAVIGATION_ZOOM } from './constants';
 
-const TRIP_SECONDS = 52;
 const INITIAL_CAMERA_MS = 900;
 const RECENTER_CAMERA_MS = 500;
 const HEADING_LOOKAHEAD_METERS = 18;
+const ARRIVAL_RADIUS_METERS = 35;
 
 export interface Rider {
   marker: Marker | null;
@@ -21,9 +22,25 @@ interface SimOptions {
   onProgress: () => void;
 }
 
+/** Projects a real GPS coordinate onto the active route to compute true 0..1 progress. */
+function projectProgressOnPath(path: PathData, pos: LatLng): number {
+  if (!path.pts.length || path.total <= 0) return 0;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < path.pts.length; i++) {
+    const d = distanceMeters(pos, [path.pts[i].lat, path.pts[i].lng]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return Math.max(0, Math.min(1, path.cum[bestIdx] / path.total));
+}
+
 /**
- * Advances the simulated rider along the chosen route each animation frame:
- * moves the rider marker, keeps the camera following, and reports progress.
+ * Tracks the user's real live GPS location during navigation:
+ * stays stationary when the user is not moving, smoothly follows real movement,
+ * computes true route progress, and only marks arrival near the destination.
  */
 export function createNavigationSim({ getState, getNav, getMap, rider, onProgress }: SimOptions) {
   let lastFrame = 0;
@@ -31,11 +48,13 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
   let cameraLockUntil = 0;
   let following = false;
   let heading: number | null = null;
+  let smoothLat: number | null = null;
+  let smoothLng: number | null = null;
 
   function smoothAngle(current: number | null, target: number, delta: number): number {
     if (current === null) return target;
     const turn = ((target - current + 540) % 360) - 180;
-    return (current + turn * (1 - Math.exp(-delta * 9)) + 360) % 360;
+    return (current + turn * (1 - Math.exp(-delta * 7)) + 360) % 360;
   }
 
   function headingAhead(progress: number): number {
@@ -64,15 +83,40 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
   }
 
   function tick(timestamp: number): void {
-    const delta = Math.min(0.05, (timestamp - lastFrame) / 1000 || 0);
+    const delta = Math.min(0.05, (timestamp - lastFrame) / 1000 || 0.016);
     lastFrame = timestamp;
     const state = getState();
     const nav = getNav();
     const map = getMap();
     if (state.view !== 'nav' || !nav.path || !map) return;
-    if (nav.progress < 1) nav.progress = Math.min(1, nav.progress + delta / TRIP_SECONDS);
-    const position = alongPath(nav.path, nav.progress);
-    heading = smoothAngle(heading, headingAhead(nav.progress), delta);
+
+    // Follow real live GPS position (HOME is updated live by navigator.geolocation.watchPosition)
+    const targetLat = HOME[0];
+    const targetLng = HOME[1];
+    if (smoothLat === null || smoothLng === null) {
+      smoothLat = targetLat;
+      smoothLng = targetLng;
+    } else {
+      const alpha = 1 - Math.exp(-delta * 8);
+      smoothLat += (targetLat - smoothLat) * alpha;
+      smoothLng += (targetLng - smoothLng) * alpha;
+    }
+
+    // True progress along route based on real GPS position (never auto-advances when stationary)
+    const liveProgress = projectProgressOnPath(nav.path, [smoothLat, smoothLng]);
+    nav.progress = liveProgress;
+
+    // Real heading if moving toward a new GPS point, otherwise align to next turn ahead
+    const dLat = targetLat - smoothLat;
+    const dLng = targetLng - smoothLng;
+    const movedDeg = Math.hypot(dLat, dLng);
+    const desiredBearing =
+      movedDeg > 0.000015
+        ? ((Math.atan2(dLng * Math.cos((smoothLat * Math.PI) / 180), dLat) * 180) / Math.PI + 360) % 360
+        : headingAhead(liveProgress);
+
+    heading = smoothAngle(heading, desiredBearing, delta);
+    const position: Position = { lat: smoothLat, lng: smoothLng, bear: heading };
     setRiderPosition(position, heading);
 
     if (state.follow && !following) {
@@ -89,9 +133,6 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     } else if (!state.follow) {
       following = false;
     } else if (timestamp >= cameraLockUntil) {
-      /* Position and camera now share the same animation frame. Repeated
-         easeTo calls restart interpolation and create a visible stop-start
-         motion, while jumpTo is smooth here because the input is continuous. */
       map.jumpTo({
         center: [position.lng, position.lat],
         zoom: Math.max(map.getZoom(), NAVIGATION_ZOOM),
@@ -99,26 +140,35 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
         bearing: heading,
       });
     }
-    if (timestamp - lastReport > 160) {
+
+    if (timestamp - lastReport > 250) {
       onProgress();
       lastReport = timestamp;
     }
-    if (nav.progress >= 1 && !nav.arrived) {
+
+    const destPt = nav.path.pts[nav.path.pts.length - 1];
+    const distToDest = destPt ? distanceMeters([targetLat, targetLng], [destPt.lat, destPt.lng]) : Infinity;
+    if (distToDest <= ARRIVAL_RADIUS_METERS && !nav.arrived) {
+      nav.progress = 1;
       nav.arrived = true;
       onProgress();
     }
   }
 
-  /** 3D rider view: pitch 60, heading-up, zoomed in for the first turn. */
+  /** 3D rider view centered on the user's real live GPS location. */
   function begin(): void {
     const map = getMap();
     const nav = getNav();
     if (!map || !nav.path) return;
-    const start = alongPath(nav.path, 0);
+    smoothLat = HOME[0];
+    smoothLng = HOME[1];
+    nav.progress = projectProgressOnPath(nav.path, HOME);
+    nav.arrived = false;
     lastFrame = 0;
-    heading = headingAhead(0);
+    heading = headingAhead(nav.progress);
     following = true;
     cameraLockUntil = performance.now() + INITIAL_CAMERA_MS;
+    const start: Position = { lat: HOME[0], lng: HOME[1], bear: heading };
     setRiderPosition(start, heading);
     map.easeTo({
       center: [start.lng, start.lat],
