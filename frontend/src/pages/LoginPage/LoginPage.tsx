@@ -4,16 +4,12 @@ import { Ambient } from './components/Ambient';
 import { Brand, BrandMark } from './components/Brand';
 import { GoogleDialog } from './components/GoogleDialog';
 import { ForgotScreen } from './screens/ForgotScreen';
-import { LoginScreen } from './screens/LoginScreen';
 import { RegisterScreen } from './screens/RegisterScreen';
 import { ResetScreen } from './screens/ResetScreen';
 import { VerifyScreen } from './screens/VerifyScreen';
 import { MobileLogin } from './mobile/MobileLogin';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
-
-/** Phones: narrow screens, plus phones turned sideways (short and touch-driven). */
-const PHONE_QUERY = '(max-width: 767px), (max-height: 500px) and (pointer: coarse)';
 
 const DEFAULT_MASKS = { email: 'yo•••@example.com', phone: '+855 •• ••• 482' };
 
@@ -31,24 +27,16 @@ export function LoginPage() {
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
   const toastId = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [phone, setPhone] = useState(() => matchMedia(PHONE_QUERY).matches);
-
-  useEffect(() => {
-    const query = matchMedia(PHONE_QUERY);
-    const sync = () => setPhone(query.matches);
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
 
   useEffect(() => {
     document.documentElement.lang = 'en';
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
-    meta?.setAttribute('content', phone && screen === 'login' ? '#f3f6fb' : '#071120');
+    meta?.setAttribute('content', screen === 'login' ? '#f3f6fb' : '#071120');
     return () => {
       if (previous) meta?.setAttribute('content', previous);
     };
-  }, [phone, screen]);
+  }, [screen]);
 
   const notify = (message: string) => {
     const id = ++toastId.current;
@@ -73,7 +61,7 @@ export function LoginPage() {
     cardRef.current.style.setProperty('--shine-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
   };
 
-  if (phone && screen === 'login') return <MobileLogin />;
+  if (screen === 'login') return <MobileLogin />;
 
   return (
     <>
@@ -126,7 +114,6 @@ export function LoginPage() {
 
           <div className="glass-card" id="authCard" ref={cardRef} onPointerMove={onCardPointerMove}>
             <div className="glass-shine" aria-hidden="true" />
-            <LoginScreen active={screen === 'login'} onGoogle={() => setGoogleOpen(true)} />
             <RegisterScreen
               active={screen === 'register'}
               onGoogle={() => setGoogleOpen(true)}

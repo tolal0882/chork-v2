@@ -480,3 +480,89 @@
     font-size: 13px;
   }
 }
+
+/* Tablet / iPad (matches TabletLogin.dc.html) */
+@media (min-width: 768px) and (min-height: 600px) {
+  .m-bg-tint {
+    background: linear-gradient(270deg, rgba(0, 99, 252, 0.30) 0%, rgba(0, 99, 252, 0.10) 38%, rgba(0, 99, 252, 0) 60%);
+  }
+
+  .m-pill {
+    padding: 7px 14px;
+    font-size: 17px;
+  }
+
+  .m-pill svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .m-pill.warn {
+    left: 26%;
+    top: 55%;
+  }
+
+  .m-pill.safe {
+    left: 48.6%;
+    top: 72%;
+  }
+
+  .m-orb.blue {
+    left: auto;
+    right: 20px;
+    top: 7%;
+    width: 280px;
+    height: 280px;
+  }
+
+  .m-orb.teal {
+    left: auto;
+    right: 260px;
+    top: 58%;
+    width: 300px;
+    height: 300px;
+  }
+
+  .m-login {
+    justify-content: center;
+    align-items: flex-end;
+    padding: 24px 56px;
+  }
+
+  .m-card {
+    width: min(440px, 100%);
+    max-width: 440px;
+    margin-inline: 0;
+    padding: 34px 30px;
+    border-radius: 28px;
+    gap: 20px;
+  }
+
+  .m-brand img {
+    width: 105px;
+    height: 52px;
+  }
+}
+
+/* Laptop / Desktop (matches LaptopLogin.dc.html) */
+@media (min-width: 1280px) and (min-height: 600px) {
+  .m-pill.warn {
+    left: 32.3%;
+    top: 53.6%;
+  }
+
+  .m-pill.safe {
+    left: 51%;
+    top: 70.8%;
+  }
+
+  .m-login {
+    padding: 24px 80px;
+  }
+
+  .m-card {
+    width: 460px;
+    max-width: 460px;
+    padding: 36px 30px;
+  }
+}
