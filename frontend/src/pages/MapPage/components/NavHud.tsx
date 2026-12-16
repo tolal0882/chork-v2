@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
+import { LIVE_HEADING, cardinalOf } from '../../../services/floodData';
 import type { AppState, NavRuntime } from '../../../types';
 import { useView } from '../ViewContext';
 
@@ -27,9 +28,10 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
   let instruction = null;
   let summary = null;
   if (active && route && state.cur) {
-    const total = state.sel === 'fast' ? route.fk : route.dk;
+    const total = state.sel === 'fast' ? route.fk : state.sel === 'alt' ? route.ak : route.dk;
     const remainingMin = Math.max(0, Math.round(view.eta(route, state.sel) * (1 - progress)));
     const destination = view.nameOf(view.resolve(state.cur));
+    const facing = LIVE_HEADING.deg !== null ? ` · ${cardinalOf(LIVE_HEADING.deg)} ${Math.round(LIVE_HEADING.deg)}°` : '';
     if (progress >= 1) {
       instruction = (
         <div className="nt">
@@ -68,7 +70,7 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
       );
       summary = {
         big: `${remainingMin} ${copy.min}`,
-        meta: `${(total * (1 - progress)).toFixed(1)} ${copy.km} · ${view.clock(remainingMin)} ${copy.arr}`,
+        meta: `${(total * (1 - progress)).toFixed(1)} ${copy.km} · ${view.clock(remainingMin)} ${copy.arr}${facing}`,
       };
     }
   }

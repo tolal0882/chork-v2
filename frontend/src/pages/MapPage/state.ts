@@ -35,6 +35,7 @@ export type Action =
   | { type: 'openPlace'; ref: Ref; wide: boolean }
   | { type: 'openDirections'; ref: Ref; route: RouteModel; wide: boolean }
   | { type: 'updateRoute'; route: RouteModel }
+  | { type: 'updateNavRoute'; route: RouteModel }
   | { type: 'startNavigation' }
   | { type: 'exitNavigation'; wide: boolean }
   | { type: 'back'; wide: boolean }
@@ -98,6 +99,8 @@ function apply(state: AppState, action: Action): AppState {
       const sel = kinds.includes(state.sel) ? state.sel : (kinds[0] ?? 'dry');
       return { ...state, R: action.route, sel };
     }
+    case 'updateNavRoute':
+      return state.view === 'nav' ? { ...state, R: action.route } : state;
     case 'startNavigation':
       return { ...state, view: 'nav', follow: true };
     case 'exitNavigation':

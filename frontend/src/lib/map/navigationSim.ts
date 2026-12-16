@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import { HOME } from '../../data/places';
+import { HOME, LIVE_HEADING } from '../../data/places';
 import type { AppState, LatLng, NavRuntime, PathData, Position } from '../../types';
 import { alongPath, distanceMeters } from '../geometry';
 import { NAVIGATION_ZOOM } from './constants';
@@ -74,12 +74,15 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     return (bearing + 360) % 360;
   }
 
-  function setRiderPosition(position: Position, bearing: number): void {
+  function setRiderPosition(position: Position, worldBearing: number): void {
     rider.latLng = [position.lat, position.lng];
     if (!rider.marker) return;
     rider.marker.setLngLat([position.lng, position.lat]);
+    const map = getMap();
+    const mapBearing = map ? map.getBearing() : 0;
+    const screenBearing = ((worldBearing - mapBearing) % 360 + 360) % 360;
     const arrow = rider.marker.getElement()?.querySelector<HTMLElement>('.me-arrow-wrap');
-    if (arrow) arrow.style.transform = `rotate(${bearing}deg)`;
+    if (arrow) arrow.style.transform = `rotate(${screenBearing}deg)`;
   }
 
   function tick(timestamp: number): void {
@@ -106,14 +109,16 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     const liveProgress = projectProgressOnPath(nav.path, [smoothLat, smoothLng]);
     nav.progress = liveProgress;
 
-    // Real heading if moving toward a new GPS point, otherwise align to next turn ahead
+    // Prefer live device compass / GPS heading so the arrow rotates when the user turns
     const dLat = targetLat - smoothLat;
     const dLng = targetLng - smoothLng;
     const movedDeg = Math.hypot(dLat, dLng);
     const desiredBearing =
-      movedDeg > 0.000015
-        ? ((Math.atan2(dLng * Math.cos((smoothLat * Math.PI) / 180), dLat) * 180) / Math.PI + 360) % 360
-        : headingAhead(liveProgress);
+      LIVE_HEADING.deg !== null
+        ? LIVE_HEADING.deg
+        : movedDeg > 0.000015
+          ? ((Math.atan2(dLng * Math.cos((smoothLat * Math.PI) / 180), dLat) * 180) / Math.PI + 360) % 360
+          : headingAhead(liveProgress);
 
     heading = smoothAngle(heading, desiredBearing, delta);
     const position: Position = { lat: smoothLat, lng: smoothLng, bear: heading };

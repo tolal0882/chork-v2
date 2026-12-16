@@ -2,6 +2,22 @@ import type { LatLng, Place, Shelter, ShelterType } from '../types';
 
 export const HOME: LatLng = [11.5720,104.8970];
 
+export const LIVE_HEADING: { deg: number | null; source: 'compass' | 'gps' | 'none' } = {
+  deg: null,
+  source: 'none',
+};
+
+export function setLiveHeading(deg: number, source: 'compass' | 'gps'): void {
+  if (!Number.isFinite(deg)) return;
+  LIVE_HEADING.deg = ((deg % 360) + 360) % 360;
+  LIVE_HEADING.source = source;
+}
+
+export function cardinalOf(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
+
 export function isInPhnomPenh(lat: number, lng: number): boolean {
   return lat >= 9.8 && lat <= 14.8 && lng >= 102.2 && lng <= 107.7;
 }

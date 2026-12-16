@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { stormMessage } from '../../components/stormMessage';
 import { clockText, copyFor, formatDistance, nameOf as nameInLanguage } from '../../i18n';
-import { distanceMeters, pathOf } from '../../lib/geometry';
+import { distanceMeters, distanceToPathMeters, pathOf } from '../../lib/geometry';
 import { createMapController, type MapController } from '../../lib/map/mapController';
 import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
 import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/apiClient';
-import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, spots } from '../../services/floodData';
+import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
@@ -47,6 +47,8 @@ export function useDashboard() {
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   const gpsWatchRef = useRef<number | null>(null);
   const hasAutoCenteredRef = useRef(false);
+  const compassActiveRef = useRef(false);
+  const lastRerouteTsRef = useRef(0);
   const routeReqRef = useRef(0);
   const routeDebounceRef = useRef<number | null>(null);
   const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
@@ -148,6 +150,38 @@ export function useDashboard() {
     };
   }, []);
 
+  /* ---------- real device compass heading (iOS/iPadOS + Android) ---------- */
+  const startCompassWatch = useCallback(() => {
+    if (compassActiveRef.current || typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
+    const attach = () => {
+      if (compassActiveRef.current) return;
+      compassActiveRef.current = true;
+      const onOrient = (event: DeviceOrientationEvent) => {
+        const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
+        if (typeof webkitHeading === 'number' && Number.isFinite(webkitHeading)) {
+          setLiveHeading(webkitHeading, 'compass');
+        } else if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
+          setLiveHeading((360 - event.alpha) % 360, 'compass');
+        }
+      };
+      window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+      window.addEventListener('deviceorientation', onOrient, true);
+    };
+
+    const DevOrient = DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (typeof DevOrient.requestPermission === 'function') {
+      DevOrient.requestPermission()
+        .then((res) => {
+          if (res === 'granted') attach();
+        })
+        .catch(() => {});
+    } else {
+      attach();
+    }
+  }, []);
+
   /* ---------- real live GPS location & session tracking ---------- */
   const showToast = toast.show;
   const startGpsWatch = useCallback((flyOnFix: boolean, forceCenter = false) => {
@@ -180,11 +214,56 @@ export function useDashboard() {
 
       if (inside) {
         setHomeLocation([lat, lng]);
+        if (typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading) && (pos.coords.speed ?? 0) > 1.2) {
+          setLiveHeading(pos.coords.heading, 'gps');
+        }
         map()?.draw();
         if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
           hasAutoCenteredRef.current = true;
           map()?.flyTo([lat, lng], 0.85);
           showToast(`Live GPS active (±${accuracy}m)`);
+        }
+
+        // Automatic off-route rerouting during active navigation if user takes a different street (> 45m off path)
+        const liveState = stateRef.current;
+        if (liveState.view === 'nav' && liveState.R && liveState.cur) {
+          const activePts = liveState.R[liveState.sel];
+          if (activePts && activePts.length >= 2) {
+            const offDist = distanceToPathMeters([lat, lng], activePts);
+            const nowMs = Date.now();
+            if (offDist > 45 && nowMs - lastRerouteTsRef.current > 8_000) {
+              lastRerouteTsRef.current = nowMs;
+              const dest = resolveRecord(liveState.cur).p;
+              const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[liveState.mode] ?? 'moto';
+              showToast('Off route · recalculating new path…');
+              trackUserAction('auto_reroute', { off_route_m: Math.round(offDist), vehicle }, [lat, lng]);
+              planLiveRoute({
+                origin_lat: lat,
+                origin_lng: lng,
+                dest_lat: dest[0],
+                dest_lng: dest[1],
+                vehicle,
+                step: liveState.T,
+              }).then((opts) => {
+                if (!opts?.length || stateRef.current.view !== 'nav' || !stateRef.current.R) return;
+                const chosen = opts.find((o) => o.kind === stateRef.current.sel) ?? opts[0];
+                if (!chosen || chosen.coordinates.length < 2) return;
+                const coords = chosen.coordinates.map(([lo, la]) => [la, lo] as LatLng);
+                const updated: RouteModel = {
+                  ...stateRef.current.R,
+                  [stateRef.current.sel]: coords,
+                  ...(stateRef.current.sel === 'dry'
+                    ? { dk: chosen.distance_km, etaD: chosen.eta_min, congD: chosen.segment_congestion }
+                    : stateRef.current.sel === 'fast'
+                      ? { fk: chosen.distance_km, etaF: chosen.eta_min, congF: chosen.segment_congestion }
+                      : { ak: chosen.distance_km, etaA: chosen.eta_min, congA: chosen.segment_congestion }),
+                };
+                nav.current = { path: pathOf(coords), progress: 0, arrived: false };
+                dispatch({ type: 'updateNavRoute', route: updated });
+                map()?.draw();
+              });
+            }
+          }
         }
       } else if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
         hasAutoCenteredRef.current = true;
@@ -493,6 +572,7 @@ export function useDashboard() {
       }
       if (!route) return;
       if (gpsStatus !== 'active') startGpsWatch(false);
+      startCompassWatch();
       trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
       nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
       dispatch({ type: 'startNavigation' });
@@ -615,6 +695,7 @@ export function useDashboard() {
     requestLiveLocation() {
       trackUserAction('gps_prompt_allow', {}, HOME);
       startGpsWatch(true, true);
+      startCompassWatch();
     },
 
     dismissLocationPrompt() {
