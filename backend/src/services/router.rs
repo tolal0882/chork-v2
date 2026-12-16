@@ -1,4 +1,7 @@
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, HashSet},
+};
 
 use crate::{
     models::route::RouteOption,
@@ -7,18 +10,19 @@ use crate::{
 };
 
 #[derive(Copy, Clone, PartialEq)]
-struct StateNode {
-    cost: f64,
+struct AStarNode {
+    f_score: f64, // g + h
+    g_score: f64,
     node: usize,
 }
 
-impl Eq for StateNode {}
-impl Ord for StateNode {
+impl Eq for AStarNode {}
+impl Ord for AStarNode {
     fn cmp(&self, other: &Self) -> Ordering {
-        other.cost.partial_cmp(&self.cost).unwrap_or(Ordering::Equal)
+        other.f_score.partial_cmp(&self.f_score).unwrap_or(Ordering::Equal)
     }
 }
-impl PartialOrd for StateNode {
+impl PartialOrd for AStarNode {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -35,8 +39,70 @@ pub fn vehicle_clearance_cm(vehicle: &str) -> i32 {
     }
 }
 
-/// Returns None if the vehicle cannot legally/physically use this road class,
-/// or Some(penalty_multiplier) reflecting road width & suitability.
+fn max_vehicle_speed_mps(vehicle: &str) -> f64 {
+    match vehicle {
+        "walk" => 6.0 / 3.6,
+        "truck" => 45.0 / 3.6,
+        _ => 60.0 / 3.6,
+    }
+}
+
+/// Fast equirectangular distance (meters) for A* admissible heuristic at Phnom Penh latitude (~11.55°N).
+fn approx_dist_m(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
+    let dy = (lat2 - lat1) * 111_132.0;
+    let dx = (lng2 - lng1) * 108_880.0;
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Bearing in degrees (-180..180) from point a -> point b.
+fn bearing_deg(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
+    let dy = (lat2 - lat1) * 111_132.0;
+    let dx = (lng2 - lng1) * 108_880.0;
+    dx.atan2(dy).to_degrees()
+}
+
+/// Turn penalty in seconds (Cambodia right-hand traffic: left turns cross oncoming lanes).
+fn turn_penalty_sec(prev_bearing: f64, next_bearing: f64, vehicle: &str) -> f64 {
+    let mut delta = next_bearing - prev_bearing;
+    while delta > 180.0 {
+        delta -= 360.0;
+    }
+    while delta < -180.0 {
+        delta += 360.0;
+    }
+    let abs_d = delta.abs();
+    if abs_d < 25.0 {
+        return 0.0; // straight
+    }
+    if abs_d >= 150.0 {
+        // U-turn penalty
+        return match vehicle {
+            "walk" => 1.0,
+            "moto" => 25.0,
+            "tuk" => 45.0,
+            _ => 90.0,
+        };
+    }
+    if delta < 0.0 {
+        // Left turn across oncoming traffic
+        match vehicle {
+            "walk" => 1.0,
+            "moto" => 5.0,
+            "tuk" => 8.0,
+            "car" => 12.0,
+            _ => 16.0,
+        }
+    } else {
+        // Right turn
+        match vehicle {
+            "walk" => 0.5,
+            "moto" => 2.5,
+            "tuk" => 4.0,
+            _ => 5.0,
+        }
+    }
+}
+
 fn vehicle_road_factor(vehicle: &str, hw: &str) -> Option<f64> {
     match vehicle {
         "walk" => match hw {
@@ -47,8 +113,8 @@ fn vehicle_road_factor(vehicle: &str, hw: &str) -> Option<f64> {
         },
         "moto" => match hw {
             "footway" | "pedestrian" | "path" => None,
-            "residential" | "living_street" | "unclassified" => Some(0.88),
-            "service" | "track" => Some(1.05),
+            "residential" | "living_street" | "unclassified" => Some(0.90),
+            "service" | "track" => Some(1.10),
             _ => Some(1.0),
         },
         "tuk" => match hw {
@@ -63,7 +129,7 @@ fn vehicle_road_factor(vehicle: &str, hw: &str) -> Option<f64> {
             "service" => Some(12.0),
             "residential" | "unclassified" => Some(1.85),
             "tertiary" => Some(1.1),
-            _ => Some(1.0), // motorway, trunk, primary, secondary
+            _ => Some(1.0),
         },
         "truck" => match hw {
             "footway" | "pedestrian" | "path" | "living_street" | "track" => None,
@@ -80,7 +146,6 @@ fn nearest_accessible_node(state: &AppState, lat: f64, lng: f64, vehicle: &str) 
     let mut best_idx = 0;
     let mut best_d2 = f64::INFINITY;
     for (i, n) in state.nodes.iter().enumerate() {
-        // Avoid snapping onto disconnected dead-end footpaths or isolated 1-edge islands
         if state.adj[i].len() < 2 {
             continue;
         }
@@ -103,7 +168,7 @@ fn nearest_accessible_node(state: &AppState, lat: f64, lng: f64, vehicle: &str) 
     best_idx
 }
 
-fn run_dijkstra(
+fn run_astar(
     state: &AppState,
     start: usize,
     goal: usize,
@@ -112,23 +177,34 @@ fn run_dijkstra(
     vehicle: &str,
     step: usize,
     avoid_flood: bool,
-) -> Option<RouteOption> {
+    penalized_edges: Option<&HashSet<usize>>,
+) -> Option<(RouteOption, Vec<usize>)> {
     let n = state.nodes.len();
-    let mut dist = vec![f64::INFINITY; n];
-    let mut prev: Vec<Option<(usize, usize)>> = vec![None; n];
-    let mut heap = BinaryHeap::new();
+    let goal_pt = state.nodes[goal];
+    let max_spd = max_vehicle_speed_mps(vehicle);
     let clearance = vehicle_clearance_cm(vehicle);
 
-    dist[start] = 0.0;
-    heap.push(StateNode { cost: 0.0, node: start });
+    let mut g_best = vec![f64::INFINITY; n];
+    let mut prev: Vec<Option<(usize, usize)>> = vec![None; n];
+    let mut heap = BinaryHeap::new();
 
-    while let Some(StateNode { cost, node }) = heap.pop() {
+    g_best[start] = 0.0;
+    let h0 = approx_dist_m(state.nodes[start][0], state.nodes[start][1], goal_pt[0], goal_pt[1]) / max_spd;
+    heap.push(AStarNode { f_score: h0, g_score: 0.0, node: start });
+
+    while let Some(AStarNode { g_score, node, .. }) = heap.pop() {
         if node == goal {
             break;
         }
-        if cost > dist[node] {
+        if g_score > g_best[node] {
             continue;
         }
+        let cur_pt = state.nodes[node];
+        let incoming = prev[node].map(|(p, eidx)| {
+            let p_pt = state.nodes[p];
+            (bearing_deg(p_pt[0], p_pt[1], cur_pt[0], cur_pt[1]), state.edges[eidx].hw.as_str())
+        });
+
         for &(next, edge_idx) in &state.adj[node] {
             let edge = &state.edges[edge_idx];
             let Some(road_factor) = vehicle_road_factor(vehicle, &edge.hw) else {
@@ -148,26 +224,53 @@ fn run_dijkstra(
             let eff_speed_mps = (base_kmh * speed_ratio).max(4.5) / 3.6;
             let mut weight = (edge.len_m / eff_speed_mps) * road_factor;
 
+            // Turn & road-hierarchy switch penalties
+            if let Some((prev_b, prev_hw)) = incoming {
+                let next_pt = state.nodes[next];
+                let next_b = bearing_deg(cur_pt[0], cur_pt[1], next_pt[0], next_pt[1]);
+                weight += turn_penalty_sec(prev_b, next_b, vehicle);
+                if (vehicle == "car" || vehicle == "truck")
+                    && matches!(prev_hw, "trunk" | "primary" | "secondary")
+                    && matches!(edge.hw.as_str(), "residential" | "service" | "living_street")
+                {
+                    weight += 8.0;
+                }
+            }
+
             if avoid_flood && flood_cm >= clearance {
                 weight *= 30.0;
             } else if avoid_flood && flood_cm > 0 {
                 weight *= 1.0 + (flood_cm as f64) * 0.25;
             }
 
-            let next_cost = cost + weight;
-            if next_cost < dist[next] {
-                dist[next] = next_cost;
+            // Penalty-based alternative route diversification
+            if let Some(pen) = penalized_edges {
+                if pen.contains(&edge_idx) {
+                    weight *= 1.48;
+                }
+            }
+
+            let next_g = g_score + weight;
+            if next_g < g_best[next] {
+                g_best[next] = next_g;
                 prev[next] = Some((node, edge_idx));
-                heap.push(StateNode { cost: next_cost, node: next });
+                let next_pt = state.nodes[next];
+                let h = approx_dist_m(next_pt[0], next_pt[1], goal_pt[0], goal_pt[1]) / max_spd;
+                heap.push(AStarNode {
+                    f_score: next_g + h,
+                    g_score: next_g,
+                    node: next,
+                });
             }
         }
     }
 
-    if !dist[goal].is_finite() {
+    if !g_best[goal].is_finite() {
         return None;
     }
 
     let mut path_nodes = vec![goal];
+    let mut used_edges = Vec::new();
     let mut seg_congestions = Vec::new();
     let mut total_m = 0.0;
     let mut total_sec = 0.0;
@@ -190,11 +293,13 @@ fn run_dijkstra(
         if flood_cm >= clearance {
             flooded_segs += 1;
         }
+        used_edges.push(edge_idx);
         seg_congestions.push(cong);
         path_nodes.push(p);
         cur = p;
     }
     path_nodes.reverse();
+    used_edges.reverse();
     seg_congestions.reverse();
 
     let avg_congestion = if seg_congestions.is_empty() {
@@ -211,16 +316,19 @@ fn run_dijkstra(
         })
         .collect();
 
-    Some(RouteOption {
-        kind: if avoid_flood { "dry" } else { "fast" }.to_string(),
-        eta_min: ((total_sec / 60.0).ceil() as u32).max(1),
-        distance_km: ((total_m / 1000.0) * 100.0).round() / 100.0,
-        max_water_cm: max_water,
-        flooded_segments: flooded_segs,
-        avg_congestion,
-        coordinates,
-        segment_congestion: seg_congestions,
-    })
+    Some((
+        RouteOption {
+            kind: if avoid_flood { "dry" } else { "fast" }.to_string(),
+            eta_min: ((total_sec / 60.0).ceil() as u32).max(1),
+            distance_km: ((total_m / 1000.0) * 100.0).round() / 100.0,
+            max_water_cm: max_water,
+            flooded_segments: flooded_segs,
+            avg_congestion,
+            coordinates,
+            segment_congestion: seg_congestions,
+        },
+        used_edges,
+    ))
 }
 
 pub fn plan_routes(
@@ -237,10 +345,20 @@ pub fn plan_routes(
     let start = nearest_accessible_node(state, origin_lat, origin_lng, vehicle);
     let goal = nearest_accessible_node(state, dest_lat, dest_lng, vehicle);
     let mut out = Vec::new();
-    if let Some(dry) = run_dijkstra(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, true) {
+    let mut penalty_set = HashSet::new();
+
+    if let Some((dry, used)) = run_astar(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, true, None) {
+        // Penalize interior edges of route 1 so route 2 picks a genuinely distinct corridor
+        if used.len() > 6 {
+            for &e in &used[2..used.len() - 2] {
+                penalty_set.insert(e);
+            }
+        }
         out.push(dry);
     }
-    if let Some(fast) = run_dijkstra(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, false) {
+
+    let pen = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
+    if let Some((fast, _)) = run_astar(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, false, pen) {
         out.push(fast);
     }
     out

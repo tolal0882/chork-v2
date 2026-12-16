@@ -8,6 +8,7 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "status": "ok",
         "engine": "rust-axum-mlp",
+        "router": "astar-turn-penalties-alt-routes",
         "models": ["rainfall_mlp_v1", "flood_depth_mlp_v1", "traffic_mlp_v1"],
         "training_hours": state.rainfall_model.training_hours,
         "road_nodes": state.nodes.len(),
