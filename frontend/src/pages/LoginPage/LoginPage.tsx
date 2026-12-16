@@ -114,11 +114,7 @@ export function LoginPage() {
         <section className="auth-zone">
           <header className="mobile-brand">
             <a className="brand" href="#login" aria-label="Chrok sign in">
-              <BrandMark />
-              <span>
-                <b>CHROK</b>
-                <small>ច្រក</small>
-              </span>
+              <BrandMark height={36} />
             </a>
             <span className="secure-pill">
               <i /> Demo access
