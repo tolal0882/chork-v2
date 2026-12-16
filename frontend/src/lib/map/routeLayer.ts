@@ -2,16 +2,16 @@ import type { GeoJSONSource, LayerSpecification, Map as MapLibreMap } from 'mapl
 import type { RouteKind, RouteModel, View } from '../../types';
 import { emptyFeatureCollection } from './constants';
 
-const lineLayer = (id: string, role: string): LayerSpecification => ({
+const lineLayer = (id: string, source: string, role: string): LayerSpecification => ({
   id,
   type: 'line',
-  source: 'chrok-routes',
+  source,
   filter: ['==', ['get', 'role'], role],
   layout: { 'line-cap': 'round', 'line-join': 'round' },
   paint: {
     'line-color': ['get', 'color'],
     'line-width': ['get', 'width'],
-    'line-opacity': ['get', 'opacity'],
+    'line-opacity': 1,
   },
 });
 
@@ -28,18 +28,52 @@ export function routeTrafficTone(congestions: number[] | undefined, fallback: st
   return congestionToColor(avg);
 }
 
+let activeAnimFrame = 0;
+let lastActiveKey = '';
+
+function animateActiveRouteIn(map: MapLibreMap): void {
+  if (activeAnimFrame) cancelAnimationFrame(activeAnimFrame);
+  const duration = 300;
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / duration);
+    // Cubic ease-out
+    const eased = 1 - Math.pow(1 - t, 3);
+    const lineOpacity = 0.28 + 0.72 * eased;
+    const haloOpacity = 0.25 + 0.70 * eased;
+    try {
+      if (map.getLayer('chrok-route-line')) map.setPaintProperty('chrok-route-line', 'line-opacity', lineOpacity);
+      if (map.getLayer('chrok-route-halo')) map.setPaintProperty('chrok-route-halo', 'line-opacity', haloOpacity);
+    } catch {
+      return;
+    }
+    if (t < 1) {
+      activeAnimFrame = requestAnimationFrame(step);
+    } else {
+      activeAnimFrame = 0;
+    }
+  };
+  activeAnimFrame = requestAnimationFrame(step);
+}
+
 export function ensureRouteLayers(map: MapLibreMap): void {
+  if (!map.getSource('chrok-routes-alt')) map.addSource('chrok-routes-alt', { type: 'geojson', data: emptyFeatureCollection() });
   if (!map.getSource('chrok-routes')) map.addSource('chrok-routes', { type: 'geojson', data: emptyFeatureCollection() });
+  if (!map.getLayer('chrok-route-alt-halo')) {
+    map.addLayer(lineLayer('chrok-route-alt-halo', 'chrok-routes-alt', 'halo'));
+    map.setPaintProperty('chrok-route-alt-halo', 'line-opacity', 0.68);
+  }
+  if (!map.getLayer('chrok-route-alt-line')) {
+    map.addLayer(lineLayer('chrok-route-alt-line', 'chrok-routes-alt', 'line'));
+    map.setPaintProperty('chrok-route-alt-line', 'line-opacity', 0.66);
+  }
   if (!map.getLayer('chrok-route-halo')) {
-    map.addLayer(lineLayer('chrok-route-halo', 'halo'));
-    map.setPaintProperty('chrok-route-halo', 'line-opacity-transition', { duration: 320, delay: 0 });
-    map.setPaintProperty('chrok-route-halo', 'line-width-transition', { duration: 320, delay: 0 });
+    map.addLayer(lineLayer('chrok-route-halo', 'chrok-routes', 'halo'));
+    map.setPaintProperty('chrok-route-halo', 'line-opacity', 0.95);
   }
   if (!map.getLayer('chrok-route-line')) {
-    map.addLayer(lineLayer('chrok-route-line', 'line'));
-    map.setPaintProperty('chrok-route-line', 'line-opacity-transition', { duration: 320, delay: 0 });
-    map.setPaintProperty('chrok-route-line', 'line-width-transition', { duration: 320, delay: 0 });
-    map.setPaintProperty('chrok-route-line', 'line-color-transition', { duration: 320, delay: 0 });
+    map.addLayer(lineLayer('chrok-route-line', 'chrok-routes', 'line'));
+    map.setPaintProperty('chrok-route-line', 'line-opacity', 1);
   }
 }
 
@@ -53,33 +87,47 @@ interface RouteUpdate {
   maxWater: (route: RouteModel, kind: RouteKind, step: number) => number;
 }
 
-/** Selected route uses a single distinct blue color (#0063fc) so it stands out clearly from green/amber/red traffic roads. */
+/** Selected route uses a single distinct blue color (#0063fc) with a smooth 60fps cross-fade when switching routes. */
 export function updateRoutes(map: MapLibreMap, { routesOn, route, view, selected, colors }: RouteUpdate): void {
-  const source = map.getSource('chrok-routes') as GeoJSONSource | undefined;
-  if (!source) return;
+  const activeSrc = map.getSource('chrok-routes') as GeoJSONSource | undefined;
+  const altSrc = map.getSource('chrok-routes-alt') as GeoJSONSource | undefined;
+  if (!activeSrc || !altSrc) return;
 
-  const features: GeoJSON.Feature[] = [];
+  const activeFeatures: GeoJSON.Feature[] = [];
+  const altFeatures: GeoJSON.Feature[] = [];
+
   if (routesOn && route) {
-    const allKinds: RouteKind[] = ['dry', 'fast', 'alt'];
-    const kinds: RouteKind[] =
-      view === 'dir' ? [...allKinds.filter((k) => k !== selected), selected] : [selected];
+    const available = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
+    const kinds: RouteKind[] = view === 'dir' ? available : [selected];
     kinds.forEach((kind) => {
       const pts = route[kind];
       if (!pts || pts.length < 2) return;
       const active = kind === selected;
-      const tone = active ? colors.brand : colors.alt;
       const coordinates = pts.map(([lat, lng]) => [lng, lat]);
-      features.push({
+      const target = active ? activeFeatures : altFeatures;
+      target.push({
         type: 'Feature',
-        properties: { role: 'halo', color: colors.halo, width: active ? 11.5 : 8.0, opacity: active ? 0.95 : 0.72 },
+        properties: { role: 'halo', color: colors.halo, width: active ? 11.5 : 8.0 },
         geometry: { type: 'LineString', coordinates },
       });
-      features.push({
+      target.push({
         type: 'Feature',
-        properties: { role: 'line', color: tone, width: active ? 6.5 : 4.2, opacity: active ? 1 : 0.68 },
+        properties: { role: 'line', color: active ? colors.brand : colors.alt, width: active ? 6.5 : 4.2 },
         geometry: { type: 'LineString', coordinates },
       });
     });
+
+    const activePts = route[selected];
+    const nextKey = `${selected}:${activePts?.length ?? 0}:${activePts?.[1]?.[0]?.toFixed(4) ?? ''}`;
+    activeSrc.setData({ type: 'FeatureCollection', features: activeFeatures });
+    altSrc.setData({ type: 'FeatureCollection', features: altFeatures });
+    if (nextKey !== lastActiveKey) {
+      lastActiveKey = nextKey;
+      animateActiveRouteIn(map);
+    }
+  } else {
+    lastActiveKey = '';
+    activeSrc.setData({ type: 'FeatureCollection', features: [] });
+    altSrc.setData({ type: 'FeatureCollection', features: [] });
   }
-  source.setData({ type: 'FeatureCollection', features });
 }

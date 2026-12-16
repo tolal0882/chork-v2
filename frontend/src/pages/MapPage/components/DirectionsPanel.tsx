@@ -63,16 +63,17 @@ function RouteCard({
   );
 }
 
-/** The directions panel: forecast selector, 3 neural route cards, and Start. */
+/** The directions panel: forecast selector, dynamic 1-3 neural route cards, and Start. */
 export function DirectionsPanel({ route, selected, loading, onSelectRoute, onSelectStep, onStart }: DirectionsPanelProps) {
   const { copy } = useView();
+  const kinds = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
   return (
     <>
       <ForecastSegment onSelect={onSelectStep} />
       {loading && <div className="route-loading">{copy.calculating}</div>}
-      <RouteCard route={route} kind="dry" selected={selected} loading={loading} onSelect={onSelectRoute} />
-      <RouteCard route={route} kind="fast" selected={selected} loading={loading} onSelect={onSelectRoute} />
-      <RouteCard route={route} kind="alt" selected={selected} loading={loading} onSelect={onSelectRoute} />
+      {kinds.map((kind) => (
+        <RouteCard key={kind} route={route} kind={kind} selected={selected} loading={loading} onSelect={onSelectRoute} />
+      ))}
       <button className="go" id="go" onClick={onStart}>
         <Icon name="nav" />
         {copy.start}

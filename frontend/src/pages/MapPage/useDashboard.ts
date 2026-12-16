@@ -269,8 +269,12 @@ export function useDashboard() {
           const dryOpt = liveOptions.find((o) => o.kind === 'dry');
           const fastOpt = liveOptions.find((o) => o.kind === 'fast');
           const altOpt = liveOptions.find((o) => o.kind === 'alt');
+          const availableKinds: RouteKind[] = liveOptions
+            .filter((o) => o.coordinates.length >= 2)
+            .map((o) => o.kind);
           const nextRoute: RouteModel = {
             ...currentBase,
+            availableKinds: availableKinds.length ? availableKinds : ['dry'],
             ...(dryOpt && dryOpt.coordinates.length >= 2
               ? {
                   dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
@@ -341,7 +345,7 @@ export function useDashboard() {
       /* Route cards and Start must be visible immediately on phones. */
       sheet.setHeight(snap('dir', 1));
       afterCommit(() => map()?.flyRoute(route));
-      scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 1200, refit: true });
+      scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 1800, refit: false });
       return route;
     },
 

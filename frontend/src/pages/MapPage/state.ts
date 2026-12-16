@@ -92,8 +92,12 @@ function apply(state: AppState, action: Action): AppState {
         showLay: false,
         drawerOpen: openDrawerIfWide(state, action.wide),
       };
-    case 'updateRoute':
-      return state.view === 'dir' ? { ...state, R: action.route } : state;
+    case 'updateRoute': {
+      if (state.view !== 'dir') return state;
+      const kinds = action.route.availableKinds;
+      const sel = kinds.includes(state.sel) ? state.sel : (kinds[0] ?? 'dry');
+      return { ...state, R: action.route, sel };
+    }
     case 'startNavigation':
       return { ...state, view: 'nav', follow: true };
     case 'exitNavigation':

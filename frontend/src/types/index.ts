@@ -43,9 +43,10 @@ export interface RouteSet {
   dry: LatLng[];
 }
 
-/** The three candidate routes for a trip, scored against the flood forecast. */
+/** Candidate routes (1, 2, or 3 genuinely distinct corridors) for a trip. */
 export interface RouteModel extends RouteSet {
   alt: LatLng[];
+  availableKinds: RouteKind[];
   fk: number;
   dk: number;
   ak: number;

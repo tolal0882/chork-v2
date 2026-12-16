@@ -175,7 +175,11 @@
 
 /* Smooth duration swipe, vehicle switching, and 3-route transitions */
 #stormTint{transition:opacity .38s cubic-bezier(.22,1,.36,1)}
-.seg button,.ss button{transition:background-color .24s cubic-bezier(.22,1,.36,1),color .24s ease,transform .18s ease}
+.ss{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;gap:0}
+.ss-thumb{position:absolute;top:0;bottom:0;left:0;border-radius:999px;background:var(--sc,var(--brand));transition:transform .32s cubic-bezier(.22,1,.36,1),background-color .32s ease;z-index:0;pointer-events:none;box-shadow:0 2px 8px color-mix(in srgb,var(--sc,var(--brand)) 35%,transparent)}
+.ss button{position:relative;z-index:1;background:transparent!important;transition:color .22s ease,transform .18s ease}
+.ss button[aria-pressed="true"]{color:#fff!important}
+.seg button{transition:background-color .26s cubic-bezier(.22,1,.36,1),color .22s ease,transform .18s ease}
 .seg button:active,.ss button:active{transform:scale(.96)}
 .route{transition:transform .24s cubic-bezier(.22,1,.36,1),border-color .28s ease,background-color .28s ease,opacity .28s ease,box-shadow .28s ease}
 .route.is-loading{opacity:.72}

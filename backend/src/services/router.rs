@@ -372,6 +372,15 @@ fn run_astar(
     ))
 }
 
+/// Fraction of candidate edges that already appear in an existing route (0.0 = completely distinct, 1.0 = identical).
+fn edge_overlap_ratio(candidate: &[usize], existing: &HashSet<usize>) -> f64 {
+    if candidate.is_empty() {
+        return 1.0;
+    }
+    let shared = candidate.iter().filter(|e| existing.contains(e)).count();
+    (shared as f64) / (candidate.len() as f64)
+}
+
 pub fn plan_routes(
     state: &AppState,
     origin_lat: f64,
@@ -387,8 +396,10 @@ pub fn plan_routes(
     let goal = nearest_accessible_node(state, dest_lat, dest_lng, vehicle);
     let mut out = Vec::new();
     let mut penalty_set = HashSet::new();
+    let mut route_edge_sets: Vec<HashSet<usize>> = Vec::new();
+    let mut base_dist_km = 0.0_f64;
 
-    // Route 1: Best / Driest neural route
+    // Route 1: Best / Driest neural route across all vehicle-accessible roads
     if let Some((dry, used)) = run_astar(
         state,
         start,
@@ -402,15 +413,18 @@ pub fn plan_routes(
         None,
         1.0,
     ) {
+        base_dist_km = dry.distance_km.max(0.15);
+        let set1: HashSet<usize> = used.iter().copied().collect();
         if used.len() > 6 {
             for &e in &used[2..used.len() - 2] {
                 penalty_set.insert(e);
             }
         }
+        route_edge_sets.push(set1);
         out.push(dry);
     }
 
-    // Route 2: Fastest distinct corridor
+    // Route 2: Fastest distinct corridor — only include if genuinely distinct (<72% overlap) & reasonable detour
     let pen1 = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
     if let Some((fast, used2)) = run_astar(
         state,
@@ -423,32 +437,50 @@ pub fn plan_routes(
         false,
         "fast",
         pen1,
-        1.48,
+        1.52,
     ) {
-        if used2.len() > 6 {
-            for &e in &used2[2..used2.len() - 2] {
-                penalty_set.insert(e);
+        let max_overlap = route_edge_sets
+            .iter()
+            .map(|s| edge_overlap_ratio(&used2, s))
+            .fold(0.0_f64, f64::max);
+        let detour_ok = fast.distance_km <= base_dist_km * 1.48 + 0.4;
+        if max_overlap < 0.72 && detour_ok {
+            let set2: HashSet<usize> = used2.iter().copied().collect();
+            if used2.len() > 6 {
+                for &e in &used2[2..used2.len() - 2] {
+                    penalty_set.insert(e);
+                }
             }
+            route_edge_sets.push(set2);
+            out.push(fast);
         }
-        out.push(fast);
     }
 
-    // Route 3: Balanced alternative corridor (penalizing both route 1 & route 2 interior edges)
-    let pen2 = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
-    if let Some((alt, _)) = run_astar(
-        state,
-        start,
-        goal,
-        rain_mm_hr,
-        rain_3h,
-        vehicle,
-        step,
-        true,
-        "alt",
-        pen2,
-        1.62,
-    ) {
-        out.push(alt);
+    // Route 3: Balanced 3rd corridor — only include if genuinely distinct from BOTH Route 1 & Route 2
+    if out.len() >= 2 {
+        let pen2 = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
+        if let Some((alt, used3)) = run_astar(
+            state,
+            start,
+            goal,
+            rain_mm_hr,
+            rain_3h,
+            vehicle,
+            step,
+            true,
+            "alt",
+            pen2,
+            1.72,
+        ) {
+            let max_overlap = route_edge_sets
+                .iter()
+                .map(|s| edge_overlap_ratio(&used3, s))
+                .fold(0.0_f64, f64::max);
+            let detour_ok = alt.distance_km <= base_dist_km * 1.55 + 0.5;
+            if max_overlap < 0.72 && detour_ok {
+                out.push(alt);
+            }
+        }
     }
 
     out

@@ -54,6 +54,7 @@ export function createRouteService({ home, routes, floodSpots, resolve }: RouteS
       fast,
       dry,
       alt,
+      availableKinds: ['dry', 'fast'],
       fk: pathLengthKm(fast),
       dk: pathLengthKm(dry),
       ak: pathLengthKm(alt),

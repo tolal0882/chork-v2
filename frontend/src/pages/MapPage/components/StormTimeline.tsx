@@ -55,12 +55,20 @@ export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
         className="ss"
         id="stormSeg"
         ref={segRef}
-        style={{ touchAction: 'none' }}
+        style={{ touchAction: 'none', position: 'relative' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
+        <span
+          className="ss-thumb"
+          aria-hidden="true"
+          style={{
+            width: `${100 / FORECAST_STEPS.length}%`,
+            transform: `translateX(${step * 100}%)`,
+          }}
+        />
         {FORECAST_STEPS.map((i) => (
           <button
             key={i}

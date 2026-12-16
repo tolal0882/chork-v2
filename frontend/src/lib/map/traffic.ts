@@ -315,7 +315,11 @@ export function ensureTrafficLayer(map: MapLibreMap, step: number, visible: bool
   removeLegacyLayer(map);
   if (!map.getSource(BASE_SOURCE)) return;
 
-  const before = map.getLayer('chrok-route-halo') ? 'chrok-route-halo' : labelAnchorId(map);
+  const before = map.getLayer('chrok-route-alt-halo')
+    ? 'chrok-route-alt-halo'
+    : map.getLayer('chrok-route-halo')
+      ? 'chrok-route-halo'
+      : labelAnchorId(map);
   const visibility = visible ? 'visible' : 'none';
 
   if (!map.getLayer(CASING_LAYER)) {

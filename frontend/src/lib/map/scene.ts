@@ -111,8 +111,9 @@ export function createScene(env: SceneEnv) {
     }
 
     if (routesOn && route) {
+      const available = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
       if (view === 'dir') {
-        (['dry', 'fast', 'alt'] as RouteKind[]).forEach((kind, idx) => {
+        available.forEach((kind, idx) => {
           const pts = route[kind];
           if (!pts || pts.length < 2) return;
           const water = routeService.maxWater(route, kind, step);
