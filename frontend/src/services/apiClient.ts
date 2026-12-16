@@ -3,11 +3,77 @@ import { CONFIG } from '../config';
 export interface RainNowcastResponse {
   mm_per_hr: number;
   steps_mm_per_hr: number[];
+  model_next_hour_mm_hr: number;
+  source: string;
 }
 
-export async function fetchRainNowcast(): Promise<RainNowcastResponse | null> {
+export interface RemoteFloodSpot {
+  id: number;
+  name: string;
+  name_km: string;
+  lat: number;
+  lng: number;
+  depths_cm: number[];
+  elevation_m: number;
+  wetland_dist_m: number;
+}
+
+export interface RemoteTrafficSegment {
+  name: string;
+  highway: string;
+  start: [number, number];
+  end: [number, number];
+  elevation_m: number;
+  flood_cm: number;
+  congestion: number;
+  est_speed_kmh: number;
+  moto_share: number;
+  tuk_share: number;
+  car_share: number;
+}
+
+export interface RemoteRouteOption {
+  kind: 'dry' | 'fast';
+  eta_min: number;
+  distance_km: number;
+  max_water_cm: number;
+  flooded_segments: number;
+  coordinates: [number, number][];
+}
+
+async function getJson<T>(path: string): Promise<T | null> {
   if (!CONFIG.apiBaseUrl) return null;
-  const res = await fetch(`${CONFIG.apiBaseUrl}/flood/rain`);
-  if (!res.ok) return null;
-  return (await res.json()) as RainNowcastResponse;
+  try {
+    const res = await fetch(`${CONFIG.apiBaseUrl}${path}`);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export const fetchRainNowcast = () => getJson<RainNowcastResponse>('/flood/rain');
+export const fetchFloodSpots = () => getJson<RemoteFloodSpot[]>('/flood/spots');
+export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`);
+
+export async function planLiveRoute(body: {
+  origin_lat: number;
+  origin_lng: number;
+  dest_lat: number;
+  dest_lng: number;
+  vehicle: string;
+  step: number;
+}): Promise<RemoteRouteOption[] | null> {
+  if (!CONFIG.apiBaseUrl) return null;
+  try {
+    const res = await fetch(`${CONFIG.apiBaseUrl}/routes/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RemoteRouteOption[];
+  } catch {
+    return null;
+  }
 }

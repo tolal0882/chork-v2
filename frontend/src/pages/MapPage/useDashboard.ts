@@ -7,6 +7,7 @@ import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
+import { fetchFloodSpots } from '../../services/apiClient';
 import { HOME, ROUTES, places, resolveRecord, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
@@ -107,6 +108,22 @@ export function useDashboard() {
     };
     // The controller is created once; everything it needs is read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchFloodSpots().then((remote) => {
+      if (!active || !remote?.length) return;
+      remote.forEach((item, idx) => {
+        if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length === 4) {
+          spots[idx].d = item.depths_cm as [number, number, number, number];
+        }
+      });
+      map()?.draw();
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

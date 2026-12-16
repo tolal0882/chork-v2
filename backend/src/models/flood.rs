@@ -1,9 +1,11 @@
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct RainNowcast {
     pub mm_per_hr: f64,
     pub steps_mm_per_hr: Vec<f64>,
+    pub model_next_hour_mm_hr: f64,
+    pub source: String,
 }
 
 #[derive(Serialize)]
@@ -15,4 +17,5 @@ pub struct FloodSpot {
     pub lng: f64,
     pub depths_cm: Vec<i32>,
     pub elevation_m: f64,
+    pub wetland_dist_m: f64,
 }

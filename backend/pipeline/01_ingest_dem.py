@@ -58,7 +58,7 @@ def main() -> None:
         max_lat = max(p[1] for p in pts)
 
         elevs: list[int] = []
-        step = 0.0015  # ~165m sample grid per district
+        step = 0.005  # ~550m sample grid per district for fast ingestion
         lat = min_lat
         while lat <= max_lat:
             lng = min_lng

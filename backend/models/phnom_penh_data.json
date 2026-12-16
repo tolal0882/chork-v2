@@ -1,0 +1,198 @@
+{
+  "spots": [
+    {
+      "id": 0,
+      "name": "Phsar Depo",
+      "name_km": "ផ្សារដេប៉ូ",
+      "lat": 11.5665,
+      "lng": 104.9055,
+      "basin_factor": 1.25,
+      "elevation_m": 16.0,
+      "wetland_dist_m": 3000
+    },
+    {
+      "id": 1,
+      "name": "Olympic Stadium St.",
+      "name_km": "ផ្លូវពហុកីឡដ្ឋាន",
+      "lat": 11.56,
+      "lng": 104.912,
+      "basin_factor": 1.12,
+      "elevation_m": 11.0,
+      "wetland_dist_m": 3000
+    },
+    {
+      "id": 2,
+      "name": "St. 63 × Sihanouk",
+      "name_km": "ផ្លូវ ៦៣ × សីហនុ",
+      "lat": 11.556,
+      "lng": 104.92,
+      "basin_factor": 0.92,
+      "elevation_m": 15.0,
+      "wetland_dist_m": 3000
+    },
+    {
+      "id": 3,
+      "name": "St. 182 (Depo market)",
+      "name_km": "ផ្លូវ ១៨២",
+      "lat": 11.568,
+      "lng": 104.912,
+      "basin_factor": 0.96,
+      "elevation_m": 22.0,
+      "wetland_dist_m": 3000
+    },
+    {
+      "id": 4,
+      "name": "Mao Tse Toung × 155",
+      "name_km": "ម៉ៅសេទុង × ១៥៥",
+      "lat": 11.549,
+      "lng": 104.912,
+      "basin_factor": 1.18,
+      "elevation_m": 12.0,
+      "wetland_dist_m": 3000
+    },
+    {
+      "id": 5,
+      "name": "Tuol Tompoung",
+      "name_km": "ទួលទំពូង",
+      "lat": 11.5425,
+      "lng": 104.915,
+      "basin_factor": 1.22,
+      "elevation_m": 15.0,
+      "wetland_dist_m": 3000
+    }
+  ],
+  "places": [
+    {
+      "kind": "p",
+      "id": 0,
+      "name": "Your location (Daun Penh)",
+      "name_km": "ទីតាំងរបស់អ្នក",
+      "sub": "Phnom Penh",
+      "lat": 11.5564,
+      "lng": 104.9282,
+      "elevation_m": 22.0
+    },
+    {
+      "kind": "p",
+      "id": 1,
+      "name": "BKK1",
+      "name_km": "បឹងកេងកង ១",
+      "sub": "Chamkar Mon",
+      "lat": 11.5515,
+      "lng": 104.9245,
+      "elevation_m": 16.0
+    },
+    {
+      "kind": "p",
+      "id": 2,
+      "name": "Wat Phnom",
+      "name_km": "វត្តភ្នំ",
+      "sub": "Daun Penh",
+      "lat": 11.5762,
+      "lng": 104.923,
+      "elevation_m": 26.0
+    },
+    {
+      "kind": "p",
+      "id": 3,
+      "name": "Aeon Mall 1",
+      "name_km": "អ៊ីអន ម៉ល ១",
+      "sub": "Sothearos Blvd",
+      "lat": 11.5476,
+      "lng": 104.9333,
+      "elevation_m": 12.0
+    },
+    {
+      "kind": "p",
+      "id": 4,
+      "name": "Royal Palace",
+      "name_km": "ព្រះបរមរាជវាំង",
+      "sub": "Sisowath Quay",
+      "lat": 11.5637,
+      "lng": 104.9312,
+      "elevation_m": 21.0
+    },
+    {
+      "kind": "p",
+      "id": 5,
+      "name": "Independence Monument",
+      "name_km": "វិមានឯករាជ្យ",
+      "sub": "Norodom × Sihanouk",
+      "lat": 11.5563,
+      "lng": 104.9281,
+      "elevation_m": 22.0
+    },
+    {
+      "kind": "p",
+      "id": 6,
+      "name": "Russian Market",
+      "name_km": "ផ្សារទួលទំពូង",
+      "sub": "Tuol Tompoung",
+      "lat": 11.5407,
+      "lng": 104.9143,
+      "elevation_m": 16.0
+    },
+    {
+      "kind": "p",
+      "id": 7,
+      "name": "Olympic Stadium",
+      "name_km": "ពហុកីឡដ្ឋានអូឡាំពិក",
+      "sub": "7 Makara",
+      "lat": 11.5586,
+      "lng": 104.9125,
+      "elevation_m": 16.0
+    },
+    {
+      "kind": "p",
+      "id": 8,
+      "name": "Central Market",
+      "name_km": "ផ្សារធំថ្មី",
+      "sub": "Phsar Thmey",
+      "lat": 11.5695,
+      "lng": 104.9211,
+      "elevation_m": 22.0
+    }
+  ],
+  "shelters": [
+    {
+      "kind": "h",
+      "id": 0,
+      "name": "Wat Phnom High Ground",
+      "name_km": "ទីទួលវត្តភ្នំ",
+      "ty": "S",
+      "lat": 11.5764,
+      "lng": 104.9225,
+      "elevation_m": 24.0
+    },
+    {
+      "kind": "h",
+      "id": 1,
+      "name": "TotalEnergies Norodom",
+      "name_km": "ស្ថានីយប្រេង នរោត្តម",
+      "ty": "P",
+      "lat": 11.5522,
+      "lng": 104.9268,
+      "elevation_m": 15.0
+    },
+    {
+      "kind": "h",
+      "id": 2,
+      "name": "Orussey Market Dry Hub",
+      "name_km": "ផ្សារអូរឫស្សី",
+      "ty": "K",
+      "lat": 11.5642,
+      "lng": 104.9182,
+      "elevation_m": 23.0
+    },
+    {
+      "kind": "h",
+      "id": 3,
+      "name": "Calmette Hospital Shelter",
+      "name_km": "មន្ទីរពេទ្យកាល់ម៉ែត",
+      "ty": "S",
+      "lat": 11.5806,
+      "lng": 104.9154,
+      "elevation_m": 14.0
+    }
+  ]
+}

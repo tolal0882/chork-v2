@@ -2,25 +2,31 @@ mod config;
 mod models;
 mod routes;
 mod services;
+mod state;
 
 use std::net::SocketAddr;
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::config::Config;
+use crate::{config::Config, state::AppState};
 
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt::init();
     let cfg = Config::from_env();
+    let app_state = AppState::load(cfg.clone());
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
 
-    let app = routes::create_router(cfg.clone()).layer(cors);
+    let edge_count = app_state.edges.len();
+    let train_hours = app_state.rainfall_model.training_hours;
+    let app = routes::create_router(app_state).layer(cors);
     let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
-    tracing::info!("Chrok Rust backend listening on http://{addr}");
+    tracing::info!(
+        "Chrok Rust backend listening on http://{addr} ({edge_count} road edges, {train_hours} training hours)"
+    );
 
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
     axum::serve(listener, app).await.expect("serve axum");

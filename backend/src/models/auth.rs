@@ -9,17 +9,27 @@ pub struct SignInRequest {
 
 #[derive(Deserialize)]
 pub struct RegisterRequest {
-    pub full_name: String,
-    pub username: String,
+    pub full_name: Option<String>,
+    pub username: Option<String>,
     pub email: String,
     pub phone: String,
-    pub password: String,
+    pub password: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct RecoveryRequest {
     pub method: String,
     pub target: String,
+}
+
+#[derive(Deserialize)]
+pub struct VerifyRequest {
+    pub code: String,
+}
+
+#[derive(Deserialize)]
+pub struct ResetRequest {
+    pub secret: String,
 }
 
 #[derive(Serialize)]
