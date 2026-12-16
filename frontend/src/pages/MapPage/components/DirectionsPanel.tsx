@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Icon } from '../../../components/Icon';
 import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { routeTrafficTone } from '../../../lib/map/routeLayer';
 import { spots } from '../../../services/floodData';
 import type { RouteKind, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
@@ -22,11 +23,13 @@ function RouteCard({ route, kind, selected, onSelect }: { route: RouteModel; kin
   const minutes = view.eta(route, kind);
   const crossed = route.hitF.filter((i) => spots[i].d[step] >= 10).length;
   const message = kind === 'dry' ? copy.avoids(avoided) : copy.fastSub(crossed);
+  const congs = kind === 'dry' ? route.congD : route.congF;
+  const cardColor = routeTrafficTone(congs, kind === 'dry' ? 'var(--brand)' : 'var(--mute)');
   return (
     <button
       className="route"
       aria-pressed={selected === kind}
-      style={{ '--c': kind === 'dry' ? 'var(--brand)' : 'var(--mute)' } as CSSProperties}
+      style={{ '--c': cardColor } as CSSProperties}
       onClick={() => onSelect(kind)}
     >
       <span className="rn">{kind === 'dry' ? copy.best : copy.fastest}</span>

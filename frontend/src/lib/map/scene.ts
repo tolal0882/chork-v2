@@ -12,7 +12,7 @@ import { updateFlood } from './floodLayer';
 import type { MarkerManager } from './markers';
 import type { createRadar } from './radar';
 import type { Rider } from './navigationSim';
-import { updateRoutes } from './routeLayer';
+import { routeTrafficTone, updateRoutes } from './routeLayer';
 import { ensureTrafficLayer } from './traffic';
 
 const SHELTER_COLORS: Record<ShelterType, string> = { P: '#1A73E8', K: '#E37400', M: '#9334E6' };
@@ -114,7 +114,9 @@ export function createScene(env: SceneEnv) {
       if (view === 'dir') {
         (['dry', 'fast'] as RouteKind[]).forEach((kind) => {
           const water = routeService.maxWater(route, kind, step);
-          const tone = kind === 'dry' ? brand : water >= 25 ? colors.avoid : water >= 10 ? colors.watch : alt;
+          const congs = kind === 'dry' ? route.congD : route.congF;
+          const fallbackTone = kind === 'dry' ? brand : water >= 25 ? colors.avoid : water >= 10 ? colors.watch : alt;
+          const tone = routeTrafficTone(congs, fallbackTone);
           const minutes = routeService.eta(route, kind, step, state.mode);
           const label = kind === 'dry' ? copy.best : copy.fastest;
           markers.add(
@@ -124,8 +126,10 @@ export function createScene(env: SceneEnv) {
           );
         });
       }
+      const selCongs = sel === 'dry' ? route.congD : route.congF;
+      const destTone = routeTrafficTone(selCongs, '#EA4335');
       const destination = cur ? env.resolve(cur).p : route[sel][route[sel].length - 1];
-      markers.add(destination, `<span class="dest-pin">${iconSvg('flag')}</span>`, {
+      markers.add(destination, `<span class="dest-pin" style="--c:${destTone}">${iconSvg('flag')}</span>`, {
         title: cur ? env.nameOf(env.resolve(cur)) : '',
         z: 1200,
       });

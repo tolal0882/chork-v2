@@ -14,11 +14,17 @@ const lineLayer = (id: string, role: string): LayerSpecification => ({
   paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'] },
 });
 
-function congestionToColor(c: number): string {
+export function congestionToColor(c: number): string {
   if (c >= 0.78) return '#DC2626'; // messy / severe traffic (red)
   if (c >= 0.62) return '#F97316'; // heavy traffic (orange)
   if (c >= 0.44) return '#F59E0B'; // moderate traffic (amber)
   return '#22C55E'; // normal / clear traffic (green)
+}
+
+export function routeTrafficTone(congestions: number[] | undefined, fallback: string): string {
+  if (!congestions || congestions.length === 0) return fallback;
+  const avg = congestions.reduce((sum, v) => sum + v, 0) / congestions.length;
+  return congestionToColor(avg);
 }
 
 /** Builds a smooth linear MapLibre line-gradient from green -> amber -> orange -> red along the route. */
