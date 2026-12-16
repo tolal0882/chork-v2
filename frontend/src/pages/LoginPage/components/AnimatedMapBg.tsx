@@ -215,7 +215,8 @@ export function AnimatedMapBg() {
     const render = (now: number) => {
       const elapsed = Math.max(0, now - TOUR_EPOCH_MS);
       const cam = sampleCamera(elapsed);
-      const baseScale = Math.max(width, height) / 1060;
+      const isPortraitPhone = height > width && width < 768;
+      const baseScale = isPortraitPhone ? Math.max(width, height) / 1280 : Math.max(width, height) / 1060;
       const scale = baseScale * cam.scale;
 
       // OSM-style soft cartographic base
@@ -223,7 +224,7 @@ export function AnimatedMapBg() {
       ctx.fillRect(0, 0, width, height);
 
       ctx.save();
-      ctx.translate(width * 0.5, height * 0.44);
+      ctx.translate(width * 0.5, isPortraitPhone ? height * 0.23 : height * 0.44);
       ctx.scale(scale, scale);
       ctx.rotate(cam.angle);
       ctx.translate(-cam.x, -cam.y);
