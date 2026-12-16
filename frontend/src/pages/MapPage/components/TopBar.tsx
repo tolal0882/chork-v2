@@ -67,9 +67,6 @@ export function TopBar(props: TopBarProps) {
     }
   };
 
-  const rainRates = ['16 mm/hr · Light', '24 mm/hr · Moderate', '38 mm/hr · Heavy', '12 mm/hr · Easing'];
-  const rainLabel = rainRates[state.T] ?? rainRates[0];
-
   const openSearch = () => {
     props.onSearchFocus();
     requestAnimationFrame(() => props.searchRef.current?.focus());
@@ -97,18 +94,9 @@ export function TopBar(props: TopBarProps) {
             />
           </>
         ) : (
-          <>
-            <span className="nav-logo" id="sMark">
-              <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
-            </span>
-            <div className="rain-pill" aria-label={rainLabel}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M7 15a4.5 4.5 0 0 1-.4-9 5.5 5.5 0 0 1 10.6 1.5A3.75 3.75 0 0 1 17 15" />
-                <path d="M9 18l-1 2M13 18l-1 2M17 18l-1 2" />
-              </svg>
-              <span>{rainLabel}</span>
-            </div>
-          </>
+          <span className="nav-logo" id="sMark">
+            <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
+          </span>
         )}
         <div className="nav-actions">
           {!(searching || place) && (
