@@ -136,8 +136,8 @@ pub async fn recover(State(state): State<AppState>, Json(payload): Json<Recovery
     let target = payload.target.trim().to_lowercase();
     let code = "248910";
     if let Some(mut conn) = state.redis.clone() {
-        let key = format!("chrok:otp:{target}");
-        let _: Result<(), _> = conn.set_ex(key, code, 300).await;
+        let key = format!("chrok:otp:{code}");
+        let _: Result<(), _> = conn.set_ex(key, target, 300).await;
     }
     Json(AuthResponse {
         ok: true,
@@ -156,7 +156,7 @@ pub async fn verify(State(state): State<AppState>, Json(payload): Json<VerifyReq
         });
     }
     if let Some(mut conn) = state.redis.clone() {
-        let key = format!("chrok:otp:{}", payload.channel.trim().to_lowercase());
+        let key = format!("chrok:otp:{entered}");
         let _: Result<(), _> = conn.del(key).await;
     }
     Json(AuthResponse {
