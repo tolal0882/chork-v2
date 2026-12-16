@@ -78,7 +78,7 @@ export function TopBar(props: TopBarProps) {
     <div className="top" id="top" ref={props.topRef}>
       <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
         <span className={`nav-logo${searchActive ? ' collapsed' : ''}`} id="sMark" aria-hidden={searchActive}>
-          <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
+          <img src={`${import.meta.env.BASE_URL}chrok-logo.png`} alt="CHROK" height={32} />
         </span>
 
         <div className={`srch-box${searchActive ? ' open' : ''}`}>
