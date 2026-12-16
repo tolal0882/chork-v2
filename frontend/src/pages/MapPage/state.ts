@@ -1,0 +1,142 @@
+import type { AppState, Lang, LayerName, Ref, RouteKind, RouteModel } from '../../types';
+
+export function createInitialState(lang: Lang): AppState {
+  return {
+    lang,
+    T: 0,
+    mode: 0,
+    view: 'explore',
+    cat: -1,
+    cur: null,
+    sel: 'dry',
+    R: null,
+    follow: true,
+    saved: {},
+    alertsOn: {},
+    lay: { flood: true, radar: true, places: true, shelters: true, b3d: true, traffic: true },
+    showLay: false,
+    drawerOpen: true,
+    query: '',
+    searchPurpose: 'place',
+    searchReturn: 'explore',
+  };
+}
+
+export type Action =
+  | { type: 'toggleLanguage' }
+  | { type: 'setStep'; step: number }
+  | { type: 'selectCategory'; index: number; wide: boolean }
+  | { type: 'setRoute'; kind: RouteKind }
+  | { type: 'setMode'; mode: number }
+  | { type: 'toggleLayer'; name: LayerName }
+  | { type: 'toggleLayerPanel' }
+  | { type: 'closeLayerPanel' }
+  | { type: 'setDrawer'; open: boolean }
+  | { type: 'openPlace'; ref: Ref; wide: boolean }
+  | { type: 'openDirections'; ref: Ref; route: RouteModel; wide: boolean }
+  | { type: 'startNavigation' }
+  | { type: 'exitNavigation'; wide: boolean }
+  | { type: 'back'; wide: boolean }
+  | { type: 'enterSearch'; purpose: AppState['searchPurpose']; returnTo: AppState['searchReturn'] }
+  | { type: 'setQuery'; query: string }
+  | { type: 'toggleSaved' }
+  | { type: 'toggleAlert' }
+  | { type: 'setFollow'; follow: boolean };
+
+const openDrawerIfWide = (state: AppState, wide: boolean): boolean => (wide ? true : state.drawerOpen);
+
+function apply(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case 'toggleLanguage':
+      return { ...state, lang: state.lang === 'en' ? 'km' : 'en' };
+    case 'setStep':
+      return { ...state, T: action.step };
+    case 'selectCategory':
+      return {
+        ...state,
+        cat: state.cat === action.index ? -1 : action.index,
+        drawerOpen: openDrawerIfWide(state, action.wide),
+      };
+    case 'setRoute':
+      return { ...state, sel: action.kind };
+    case 'setMode':
+      return { ...state, mode: action.mode };
+    case 'toggleLayer':
+      return { ...state, lay: { ...state.lay, [action.name]: !state.lay[action.name] } };
+    case 'toggleLayerPanel':
+      return { ...state, showLay: !state.showLay };
+    case 'closeLayerPanel':
+      return { ...state, showLay: false };
+    case 'setDrawer':
+      return { ...state, drawerOpen: action.open };
+    case 'openPlace':
+      return {
+        ...state,
+        cur: action.ref,
+        view: 'place',
+        searchPurpose: 'place',
+        searchReturn: 'explore',
+        showLay: false,
+        drawerOpen: openDrawerIfWide(state, action.wide),
+      };
+    case 'openDirections':
+      return {
+        ...state,
+        cur: action.ref,
+        R: action.route,
+        sel: 'dry',
+        view: 'dir',
+        searchPurpose: 'place',
+        searchReturn: 'explore',
+        showLay: false,
+        drawerOpen: openDrawerIfWide(state, action.wide),
+      };
+    case 'startNavigation':
+      return { ...state, view: 'nav', follow: true };
+    case 'exitNavigation':
+      return { ...state, view: 'dir', follow: true, drawerOpen: openDrawerIfWide(state, action.wide) };
+    case 'back': {
+      const drawerOpen = openDrawerIfWide(state, action.wide);
+      if (state.view === 'nav') return { ...state, view: 'dir', follow: true, drawerOpen };
+      if (state.view === 'search' && state.searchPurpose === 'destination' && state.searchReturn === 'dir' && state.cur && state.R) {
+        return { ...state, view: 'dir', query: '', searchPurpose: 'place', searchReturn: 'explore', drawerOpen };
+      }
+      if (state.view === 'dir' && state.cur && state.cur.kind !== 'p') return { ...state, view: 'place', drawerOpen };
+      return {
+        ...state,
+        view: 'explore',
+        cur: null,
+        R: null,
+        query: '',
+        searchPurpose: 'place',
+        searchReturn: 'explore',
+        drawerOpen,
+      };
+    }
+    case 'enterSearch':
+      return state.view === 'nav'
+        ? state
+        : { ...state, view: 'search', query: '', searchPurpose: action.purpose, searchReturn: action.returnTo };
+    case 'setQuery':
+      return { ...state, view: 'search', query: action.query };
+    case 'toggleSaved': {
+      if (!state.cur) return state;
+      const key = state.cur.kind + state.cur.i;
+      return { ...state, saved: { ...state.saved, [key]: !state.saved[key] } };
+    }
+    case 'toggleAlert': {
+      if (!state.cur) return state;
+      return { ...state, alertsOn: { ...state.alertsOn, [state.cur.i]: !state.alertsOn[state.cur.i] } };
+    }
+    case 'setFollow':
+      return { ...state, follow: action.follow };
+    default:
+      return state;
+  }
+}
+
+/** Search and navigation hide the layer button, so an open panel would have no way to close. */
+export function reducer(state: AppState, action: Action): AppState {
+  const next = apply(state, action);
+  return (next.view === 'search' || next.view === 'nav') && next.showLay ? { ...next, showLay: false } : next;
+}

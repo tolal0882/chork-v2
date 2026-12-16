@@ -1,0 +1,41 @@
+import type { HTMLAttributes, ReactNode } from 'react';
+import { useView } from '../ViewContext';
+
+interface SheetProps {
+  hidden: boolean;
+  dragging: boolean;
+  drawerOpen: boolean;
+  handleProps: HTMLAttributes<HTMLDivElement>;
+  onToggleDrawer: () => void;
+  children: ReactNode;
+}
+
+/** The bottom sheet on phones and the left drawer on tablet and desktop. */
+export function Sheet({ hidden, dragging, drawerOpen, handleProps, onToggleDrawer, children }: SheetProps) {
+  const { copy } = useView();
+  const label = drawerOpen ? copy.collapse : copy.expand;
+  return (
+    <div className={`sheet glass${dragging ? ' drag' : ''}`} id="sheet" hidden={hidden}>
+      <div className="handle" id="handle" {...handleProps}>
+        <i />
+        <button
+          className="drawer-tog"
+          id="drawerTog"
+          type="button"
+          aria-controls="pane"
+          aria-expanded={drawerOpen}
+          aria-label={label}
+          title={label}
+          onClick={onToggleDrawer}
+        >
+          <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+      <div className="pane" id="pane">
+        {children}
+      </div>
+    </div>
+  );
+}

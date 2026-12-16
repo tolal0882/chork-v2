@@ -1,0 +1,10 @@
+{
+  "description": "The app’s purpose and audience aren’t specified; the request describes repository setup and deployment verification rather than user-facing functionality.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

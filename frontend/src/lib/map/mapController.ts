@@ -1,0 +1,252 @@
+import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import { iconSvg } from '../../components/icons';
+import { RAIN_CELLS } from '../../data/floodSpots';
+import type { Copy } from '../../i18n';
+import type { AppState, Layout, LatLng, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel } from '../../types';
+import type { RouteService } from '../routeService';
+import { ensureBuildings, setBuildingVisibility } from './buildings';
+import { createCamera } from './camera';
+import { HOME_CAMERA, MAP_BOUNDS, MAP_STYLES, supportsWebGL, type ThemeName } from './constants';
+import { ensureFloodLayers } from './floodLayer';
+import { createMarkerManager } from './markers';
+import { createNavigationSim, type Rider } from './navigationSim';
+import { createRadar } from './radar';
+import { ensureRouteLayers } from './routeLayer';
+import { createScene } from './scene';
+import { ensureTrafficLayer, setTrafficVisibility } from './traffic';
+
+const STYLE_TIMEOUT_MS = 25000;
+
+export interface MapEnv {
+  getState: () => AppState;
+  getNav: () => NavRuntime;
+  getContainer: () => HTMLElement | null;
+  getTheme: () => ThemeName;
+  copy: () => Copy;
+  nameOf: (record: PlaceRecord) => string;
+  resolve: (ref: Ref) => PlaceRecord;
+  routeService: RouteService;
+  getLayout: () => Layout;
+  onNavProgress: () => void;
+  onFailed: () => void;
+  callbacks: {
+    openPlace: (ref: Ref) => void;
+    selectRoute: (kind: RouteKind) => void;
+    userPanned: () => void;
+    mapClicked: () => void;
+  };
+}
+
+/**
+ * The only owner of the MapLibre instance. React talks to the map through this
+ * facade and never touches MapLibre directly.
+ */
+export function createMapController(env: MapEnv) {
+  let map: MapLibreMap | null = null;
+  let ready = false;
+  let failed = false;
+  let baseTheme: ThemeName | null = null;
+  let watchdog = 0;
+  let frameHandle = 0;
+  let resizeObserver: ResizeObserver | null = null;
+  const rider: Rider = { marker: null, latLng: null };
+  const getMap = () => map;
+
+  const radar = createRadar(RAIN_CELLS);
+  const markers = createMarkerManager(getMap);
+  const camera = createCamera({ getMap, getLayout: env.getLayout });
+  const sim = createNavigationSim({ getState: env.getState, getNav: env.getNav, getMap, rider, onProgress: env.onNavProgress });
+  const scene = createScene({
+    getState: env.getState,
+    getNav: env.getNav,
+    getMap,
+    isReady: () => ready,
+    markers,
+    rider,
+    radar,
+    routeService: env.routeService,
+    copy: env.copy,
+    nameOf: env.nameOf,
+    resolve: env.resolve,
+    callbacks: env.callbacks,
+  });
+
+  const showFallback = () => {
+    const element = env.getContainer();
+    if (element) element.innerHTML = `<div class="map-fallback">${iconSvg('cube')}<b>${env.copy().mapUnavailable}</b></div>`;
+  };
+
+  function fallback(): void {
+    if (failed) return;
+    failed = true;
+    ready = false;
+    if (map) {
+      try {
+        map.remove();
+      } catch {
+        /* ignore */
+      }
+      map = null;
+    }
+    markers.clear();
+    rider.marker = null;
+    showFallback();
+    env.onFailed();
+  }
+
+  function updateCompass(): void {
+    if (!map) return;
+    const needle = document.getElementById('cmpS');
+    if (needle) {
+      needle.style.transformOrigin = '12px 12px';
+      needle.style.transform = `rotate(${-map.getBearing()}deg)`;
+    }
+    document.getElementById('compass')?.setAttribute('aria-pressed', String(map.getPitch() > 8));
+  }
+
+  function draw(): void {
+    if (!map && !init()) return;
+    scene.draw();
+  }
+
+  function onStyleLoad(): void {
+    if (!map || !baseTheme) return;
+    clearTimeout(watchdog);
+    const { lay, T } = env.getState();
+    radar.reset();
+    ensureBuildings(map, baseTheme, lay.b3d);
+    radar.ensureLayer(map, T);
+    ensureFloodLayers(map);
+    ensureTrafficLayer(map, T, lay.traffic);
+    ensureRouteLayers(map);
+    ready = true;
+    setBuildingVisibility(map, lay.b3d);
+    draw();
+    updateCompass();
+  }
+
+  function init(): boolean {
+    if (map) return true;
+    if (failed) return false;
+    const element = env.getContainer();
+    if (!element) return false;
+    if (!supportsWebGL()) {
+      failed = true;
+      showFallback();
+      env.onFailed();
+      return false;
+    }
+    baseTheme = env.getTheme();
+    try {
+      map = new maplibregl.Map({
+        container: element,
+        style: MAP_STYLES[baseTheme],
+        ...HOME_CAMERA,
+        center: [...HOME_CAMERA.center] as [number, number],
+        antialias: true,
+        minZoom: 10,
+        maxZoom: 19,
+        maxPitch: 80,
+        maxBounds: MAP_BOUNDS,
+        attributionControl: false,
+        dragRotate: true,
+        pitchWithRotate: true,
+        renderWorldCopies: false,
+        fadeDuration: 200,
+      });
+    } catch (error) {
+      console.warn('[Chrok] MapLibre failed to start:', error instanceof Error ? error.message : error);
+      fallback();
+      return false;
+    }
+    const instance = map;
+    instance.on('style.load', onStyleLoad);
+    instance.on('error', (event) => {
+      if (event?.error) console.warn('[Chrok] MapLibre:', event.error.message || event.error);
+    });
+    /* OpenFreeMap Dark references a wood-pattern sprite that its sprite sheet
+       omits. A transparent 1x1 fallback keeps the style warning-free. */
+    instance.on('styleimagemissing', (event) => {
+      if (!map || map.hasImage(event.id)) return;
+      try {
+        map.addImage(event.id, { width: 1, height: 1, data: new Uint8Array([0, 0, 0, 0]) }, { pixelRatio: 1 });
+      } catch {
+        /* ignore */
+      }
+    });
+    instance.on('dragstart', () => {
+      const state = env.getState();
+      if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
+    });
+    instance.on('click', () => env.callbacks.mapClicked());
+    instance.on('rotate', updateCompass);
+    instance.on('pitch', updateCompass);
+    resizeObserver = new ResizeObserver(() => map?.resize());
+    resizeObserver.observe(element);
+    watchdog = window.setTimeout(() => {
+      if (!ready && map && !failed) fallback();
+    }, STYLE_TIMEOUT_MS);
+    const frame = (timestamp: number) => {
+      frameHandle = requestAnimationFrame(frame);
+      sim.tick(timestamp);
+    };
+    frameHandle = requestAnimationFrame(frame);
+    return true;
+  }
+
+  /** Swap the basemap when the effective theme changed. */
+  function syncTheme(): void {
+    if (!map) return;
+    const wanted = env.getTheme();
+    if (wanted === baseTheme) return;
+    baseTheme = wanted;
+    ready = false;
+    radar.reset();
+    try {
+      map.setStyle(MAP_STYLES[wanted], { diff: false });
+    } catch (error) {
+      console.warn('[Chrok] style swap failed:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  function destroy(): void {
+    clearTimeout(watchdog);
+    cancelAnimationFrame(frameHandle);
+    resizeObserver?.disconnect();
+    markers.clear();
+    if (map) {
+      try {
+        map.remove();
+      } catch {
+        /* ignore */
+      }
+    }
+    map = null;
+    ready = false;
+  }
+
+  return {
+    applyBuildingVisibility: () => map && setBuildingVisibility(map, env.getState().lay.b3d),
+    applyTrafficVisibility: () => map && setTrafficVisibility(map, env.getState().lay.traffic),
+    beginNavigation(): boolean {
+      if (!map && !init()) return false;
+      sim.begin();
+      return true;
+    },
+    destroy,
+    draw,
+    flyRoute: (route: RouteModel | null) => camera.flyRoute(route),
+    flyTo: (latLng: LatLng, distance?: number) => camera.flyTo(latLng, distance),
+    home: (instant?: boolean) => camera.home(instant),
+    init,
+    isFailed: () => failed,
+    resetCompass(): void {
+      map?.easeTo({ bearing: 0, pitch: map.getPitch() > 8 ? 0 : 52, duration: 650, essential: true });
+    },
+    resize: () => map?.resize(),
+    syncTheme,
+    updateCompass,
+  };
+}
+
+export type MapController = ReturnType<typeof createMapController>;

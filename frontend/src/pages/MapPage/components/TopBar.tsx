@@ -1,0 +1,206 @@
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { Icon } from '../../../components/Icon';
+import type { IconName } from '../../../components/icons';
+import type { AppState, Ref, RouteModel } from '../../../types';
+import { useView } from '../ViewContext';
+
+const CHIP_ICONS: IconName[] = ['shelter', 'fuel', 'market', 'drop'];
+const MODE_ICONS: IconName[] = ['moto', 'car', 'tuk', 'walk'];
+
+interface TopBarProps {
+  state: AppState;
+  topRef: RefObject<HTMLDivElement | null>;
+  dirTopRef: RefObject<HTMLDivElement | null>;
+  searchRef: RefObject<HTMLInputElement | null>;
+  profileButtonRef: RefObject<HTMLButtonElement | null>;
+  accountOpen: boolean;
+  onBack: () => void;
+  onSearchFocus: () => void;
+  onQueryChange: (query: string) => void;
+  onToggleLanguage: () => void;
+  onToggleAccount: () => void;
+  onCloseAccount: () => void;
+  onLogout: () => void;
+  onSelectCategory: (index: number) => void;
+  onSelectMode: (mode: number) => void;
+  onEditDestination: () => void;
+}
+
+/** Floating search bar, profile menu, category chips, and the directions header. */
+export function TopBar(props: TopBarProps) {
+  const { state, accountOpen, profileButtonRef } = props;
+  const view = useView();
+  const { copy } = view;
+  const searching = state.view === 'search';
+  const place = state.view === 'place' && state.cur;
+  const logoutRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  /* Focus Log out when the menu opens. */
+  useEffect(() => {
+    if (accountOpen) logoutRef.current?.focus();
+  }, [accountOpen]);
+
+  /* Close on an outside press. The latest callback is read through a ref so the
+     listener is not re-added (and focus not stolen) on every render. */
+  const closeRef = useRef(props.onCloseAccount);
+  closeRef.current = props.onCloseAccount;
+  useEffect(() => {
+    if (!accountOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !profileButtonRef.current?.contains(target)) closeRef.current();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [accountOpen, profileButtonRef]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    /* First Escape only leaves the field; the window handler then stages
+       close-layers and back. */
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      event.preventDefault();
+      event.currentTarget.blur();
+    } else if (event.key === 'Enter') {
+      document.getElementById('spanel')?.querySelector<HTMLButtonElement>('.row')?.click();
+    }
+  };
+
+  return (
+    <div className="top" id="top" ref={props.topRef}>
+      <div className="search glass" id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
+        <button className="ibtn" id="sBack" hidden={!(searching || place)} aria-label="Back" onClick={props.onBack}>
+          <Icon name="back" />
+        </button>
+        <span className="mark" id="sMark" hidden={searching || Boolean(place)}>
+          C
+        </span>
+        <input
+          id="q"
+          ref={props.searchRef}
+          type="search"
+          autoComplete="off"
+          aria-label={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
+          placeholder={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
+          value={place ? view.nameOf(view.resolve(state.cur as Ref)) : state.query}
+          onFocus={props.onSearchFocus}
+          onChange={(event) => props.onQueryChange(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button className="avatar" id="lang" aria-label="Switch language" onClick={props.onToggleLanguage}>
+          {state.lang === 'en' ? 'ខ' : 'EN'}
+        </button>
+        <button
+          className="profile-btn"
+          id="profileBtn"
+          ref={props.profileButtonRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={accountOpen}
+          aria-label={copy.profile}
+          title={copy.profile}
+          onClick={props.onToggleAccount}
+        >
+          C
+        </button>
+      </div>
+
+      <div className="profile-menu glass" id="profileMenu" role="menu" ref={menuRef} hidden={!accountOpen}>
+        <div className="profile-menu-head">
+          <span className="profile-avatar">C</span>
+          <span>
+            <b id="profileLabel">{copy.demoAccess}</b>
+            <small id="profileStatus">{copy.demoSession}</small>
+          </span>
+        </div>
+        <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
+          {copy.logout}
+        </button>
+      </div>
+
+      <div className="chips" id="chips" hidden={state.view !== 'explore'}>
+        {copy.chips.map((label, index) => (
+          <button
+            key={label}
+            className="chip glass"
+            aria-pressed={state.cat === index}
+            onClick={() => props.onSelectCategory(index)}
+          >
+            <Icon name={CHIP_ICONS[index]} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={state.view !== 'dir'}>
+        {state.view === 'dir' && state.R && state.cur && (
+          <DirectionsHeader
+            route={state.R}
+            destination={state.cur}
+            mode={state.mode}
+            onBack={props.onBack}
+            onSelectMode={props.onSelectMode}
+            onEditDestination={props.onEditDestination}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface DirectionsHeaderProps {
+  route: RouteModel;
+  destination: Ref;
+  mode: number;
+  onBack: () => void;
+  onSelectMode: (mode: number) => void;
+  onEditDestination: () => void;
+}
+
+function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEditDestination }: DirectionsHeaderProps) {
+  const view = useView();
+  const { copy } = view;
+  return (
+    <>
+      <div className="dir-row">
+        <button className="ibtn" id="dBack" aria-label="Back" onClick={onBack}>
+          <Icon name="back" />
+        </button>
+        <div className="fields">
+          <div className="field">
+            <span
+              className="d"
+              style={{ background: 'var(--brand)', boxShadow: '0 0 0 3px color-mix(in srgb,var(--brand) 30%,transparent)' }}
+            />
+            {copy.yourLoc}
+          </div>
+          <button className="field" id="dTo" onClick={onEditDestination}>
+            <span className="d" style={{ background: '#EA4335', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)' }} />
+            {view.nameOf(view.resolve(destination))}
+          </button>
+        </div>
+        <button className="ibtn" id="dSwap" aria-label="Swap" disabled>
+          <Icon name="swap" />
+        </button>
+      </div>
+      <div className="modes">
+        {MODE_ICONS.map((icon, index) => {
+          const minutes = view.eta(route, 'dry', index);
+          return (
+            <button
+              key={icon}
+              className="mode"
+              aria-pressed={mode === index}
+              aria-label={`${copy.modes[index]}, ${minutes} ${copy.min}`}
+              onClick={() => onSelectMode(index)}
+            >
+              <Icon name={icon} />
+              {minutes} {copy.min}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
