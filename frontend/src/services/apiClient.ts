@@ -97,3 +97,40 @@ export async function planLiveRoute(body: {
     return null;
   }
 }
+
+function getTelemetrySessionId(): string {
+  try {
+    const existing = sessionStorage.getItem('chrok-sid');
+    if (existing) return existing;
+    const id = `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    sessionStorage.setItem('chrok-sid', id);
+    return id;
+  } catch {
+    return 's-anon';
+  }
+}
+
+/** Non-blocking real user action tracking stored in PostgreSQL + Redis on Railway. */
+export function trackUserAction(
+  action: string,
+  payload: Record<string, unknown> = {},
+  coords?: [number, number] | null,
+): void {
+  if (!CONFIG.apiBaseUrl) return;
+  try {
+    void fetch(`${CONFIG.apiBaseUrl}/events/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        session_id: getTelemetrySessionId(),
+        action,
+        lat: coords ? coords[0] : null,
+        lng: coords ? coords[1] : null,
+        payload,
+      }),
+    });
+  } catch {
+    /* Never block UI on telemetry errors. */
+  }
+}

@@ -232,6 +232,19 @@ impl AppState {
                     .execute(&pool)
                     .await;
                     let _ = sqlx::query(
+                        "CREATE TABLE IF NOT EXISTS user_events (
+                            id SERIAL PRIMARY KEY,
+                            occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            session_id TEXT NOT NULL,
+                            action TEXT NOT NULL,
+                            lat DOUBLE PRECISION,
+                            lng DOUBLE PRECISION,
+                            payload TEXT NOT NULL DEFAULT '{}'
+                        )",
+                    )
+                    .execute(&pool)
+                    .await;
+                    let _ = sqlx::query(
                         "INSERT INTO users (full_name, username, email, phone, password)
                          VALUES ('Demo Rider', 'demo', 'demo@chrok.app', '12345678', 'demo')
                          ON CONFLICT (email) DO NOTHING",

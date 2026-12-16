@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod events;
 pub mod flood;
 pub mod health;
 pub mod places;
@@ -20,6 +21,8 @@ pub fn create_router(state: AppState) -> Router {
         .route("/auth/recover", post(auth::recover))
         .route("/auth/verify", post(auth::verify))
         .route("/auth/reset", post(auth::reset))
+        .route("/events/track", post(events::track))
+        .route("/events/recent", get(events::recent))
         .route("/flood/rain", get(flood::rain_nowcast))
         .route("/flood/spots", get(flood::spots))
         .route("/flood/impact", get(flood::impact))

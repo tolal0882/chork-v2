@@ -7,8 +7,8 @@ import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
-import { fetchFloodSpots, planLiveRoute } from '../../services/apiClient';
-import { HOME, ROUTES, places, resolveRecord, setCustomPin, spots } from '../../services/floodData';
+import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/apiClient';
+import { HOME, ROUTES, isInPhnomPenh, places, resolveRecord, setCustomPin, setHomeLocation, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
@@ -105,6 +105,7 @@ export function useDashboard() {
             return;
           }
           if (stateRef.current.view === 'nav' || !latLng) return;
+          trackUserAction('map_click_route', { dest_lat: latLng[0], dest_lng: latLng[1] }, HOME);
           const pinRef = setCustomPin(latLng);
           commandsRef.current.openDirections(pinRef);
         },
@@ -141,6 +142,50 @@ export function useDashboard() {
       active = false;
       window.clearInterval(timer);
     };
+  }, []);
+
+  /* ---------- real live GPS location & session tracking ---------- */
+  useEffect(() => {
+    trackUserAction('session_start', { width: window.innerWidth, height: window.innerHeight }, HOME);
+    if (!('geolocation' in navigator)) return;
+
+    let firstFix = true;
+    let lastTrackedPos: LatLng | null = null;
+    let lastTrackedTs = 0;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const accuracy = Math.round(pos.coords.accuracy || 0);
+        const inside = isInPhnomPenh(lat, lng);
+        if (inside) {
+          setHomeLocation([lat, lng]);
+          map()?.draw();
+          if (firstFix && stateRef.current.view === 'explore') {
+            map()?.flyTo([lat, lng], 0.9);
+          }
+        }
+        const now = Date.now();
+        const moved = lastTrackedPos ? distanceMeters(lastTrackedPos, [lat, lng]) : Infinity;
+        if (firstFix || (moved >= 25 && now - lastTrackedTs >= 15_000)) {
+          trackUserAction(
+            firstFix ? 'gps_located' : 'gps_move',
+            { accuracy_m: accuracy, in_phnom_penh: inside },
+            [lat, lng],
+          );
+          lastTrackedPos = [lat, lng];
+          lastTrackedTs = now;
+        }
+        firstFix = false;
+      },
+      (err) => {
+        trackUserAction('gps_unavailable', { code: err.code, message: err.message }, HOME);
+      },
+      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
   useEffect(() => {
@@ -323,12 +368,15 @@ export function useDashboard() {
 
   const commands = {
     openPlace(ref: Ref) {
+      const rec = resolveRecord(ref);
+      trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
       dispatch({ type: 'openPlace', ref, wide: wideNow() });
       sheet.setHeight(snap('place', 0));
-      afterCommit(() => map()?.flyTo(resolveRecord(ref).p, ref.kind === 's' ? 0.8 : 1));
+      afterCommit(() => map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1));
     },
 
     focusLocation(latLng: LatLng) {
+      trackUserAction('focus_flood_zone', {}, latLng);
       if (!wideNow()) sheet.setHeight(snap('explore', 0));
       map()?.flyTo(latLng, 0.8);
     },
@@ -336,10 +384,16 @@ export function useDashboard() {
     /** Returns the new route, or null when the destination is where you already are. */
     openDirections(target?: Ref): RouteModel | null {
       const ref = target ?? stateRef.current.cur ?? DEFAULT_TARGET;
-      if (distanceMeters(HOME, resolveRecord(ref).p) < 60) {
+      const destRec = resolveRecord(ref);
+      if (distanceMeters(HOME, destRec.p) < 60) {
         toast.show(copy.yourLoc);
         return null;
       }
+      trackUserAction(
+        'plan_route',
+        { dest: destRec.n, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto', step: stateRef.current.T },
+        destRec.p,
+      );
       const route = routeService.buildRoute(ref);
       dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
       /* Route cards and Start must be visible immediately on phones. */
@@ -358,6 +412,7 @@ export function useDashboard() {
         return;
       }
       if (!route) return;
+      trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
       nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
       dispatch({ type: 'startNavigation' });
       afterCommit(() => map()?.beginNavigation());
@@ -412,6 +467,7 @@ export function useDashboard() {
 
     selectStep(step: number, fromStorm: boolean) {
       if (step === stateRef.current.T) return;
+      trackUserAction('switch_duration', { step, minutes: step * 15 }, HOME);
       dispatch({ type: 'setStep', step });
       if (fromStorm) toast.show(stormMessage(copy, step));
       if (stateRef.current.view === 'dir' && stateRef.current.cur) {
@@ -422,13 +478,18 @@ export function useDashboard() {
     },
 
     selectCategory(index: number) {
+      trackUserAction('select_category', { index, label: copy.chips[index] ?? '' }, HOME);
       dispatch({ type: 'selectCategory', index, wide: wideNow() });
       sheet.setHeight(snap('explore', 1));
     },
 
-    selectRoute: (kind: RouteKind) => dispatch({ type: 'setRoute', kind }),
+    selectRoute(kind: RouteKind) {
+      trackUserAction('select_route', { kind }, HOME);
+      dispatch({ type: 'setRoute', kind });
+    },
     selectMode(mode: number) {
       if (mode === stateRef.current.mode) return;
+      trackUserAction('switch_vehicle', { vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[mode] ?? 'moto' }, HOME);
       dispatch({ type: 'setMode', mode });
       if (stateRef.current.view === 'dir' && stateRef.current.cur) {
         const ref = stateRef.current.cur;
@@ -436,7 +497,10 @@ export function useDashboard() {
         scheduleLiveRoute(ref, baseRoute, mode, stateRef.current.T, { debounceMs: 220, holdMs: 1800 });
       }
     },
-    toggleLayer: (name: LayerName) => dispatch({ type: 'toggleLayer', name }),
+    toggleLayer(name: LayerName) {
+      trackUserAction('toggle_layer', { layer: name, next: !stateRef.current.lay[name] }, HOME);
+      dispatch({ type: 'toggleLayer', name });
+    },
     toggleLayerPanel: () => dispatch({ type: 'toggleLayerPanel' }),
     closeLayerPanel: () => dispatch({ type: 'closeLayerPanel' }),
     toggleLayersShortcut() {
@@ -468,8 +532,32 @@ export function useDashboard() {
     },
 
     locate() {
-      map()?.flyTo(HOME, 0.8);
-      toast.show(`${copy.yourLoc} · ${nameOf(places[0])}`);
+      trackUserAction('locate_pressed', {}, HOME);
+      if ('geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            if (isInPhnomPenh(lat, lng)) {
+              setHomeLocation([lat, lng]);
+              map()?.draw();
+              map()?.flyTo([lat, lng], 0.8);
+              toast.show(`${copy.yourLoc} · Live GPS`);
+            } else {
+              map()?.flyTo(HOME, 0.8);
+              toast.show(`${copy.yourLoc} · Phnom Penh view`);
+            }
+          },
+          () => {
+            map()?.flyTo(HOME, 0.8);
+            toast.show(`${copy.yourLoc} · ${nameOf(places[0])}`);
+          },
+          { enableHighAccuracy: true, timeout: 8_000 },
+        );
+      } else {
+        map()?.flyTo(HOME, 0.8);
+        toast.show(`${copy.yourLoc} · ${nameOf(places[0])}`);
+      }
     },
 
     share() {
