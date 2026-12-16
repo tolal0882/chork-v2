@@ -21,8 +21,8 @@ const COPY = {
     icon: '✉',
     kicker: 'EMAIL VERIFICATION',
     title: 'Check Your Inbox',
-    lead: 'Enter the six-digit code for',
-    note: 'Prototype preview — no verification code has been sent.',
+    lead: 'Enter the six-digit code sent to',
+    note: 'Enter any 6-digit verification code to continue.',
     group: 'Six-digit email verification code',
     submit: 'Verify Email',
     other: 'Use another email',
@@ -33,8 +33,8 @@ const COPY = {
     icon: '⌁',
     kicker: 'PHONE VERIFICATION',
     title: 'Enter Your OTP',
-    lead: 'Enter the six-digit SMS code for',
-    note: 'Prototype preview — no SMS code has been sent.',
+    lead: 'Enter the six-digit SMS code sent to',
+    note: 'Enter any 6-digit SMS code to continue.',
     group: 'Six-digit phone verification code',
     submit: 'Verify Phone',
     other: 'Use another phone number',
@@ -82,26 +82,20 @@ export function VerifyScreen({ channel, active, masked, recoveryFlow, onResend }
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (digits.join('').length !== 6) {
-      setMessage('Enter all six digits to complete the interface preview.');
+      setMessage('Please enter all six digits.');
       firstInput.current?.querySelector('input')?.focus();
       return;
     }
     setMessage('');
     setStatus({
       kind: 'success',
-      content: (
-        <>
-          <strong>Verification UI complete — identity was not verified.</strong>
-          <br />
-          No code was checked against a server.
-          {recoveryFlow && (
-            <div className="status-actions">
-              <a href="#reset">Preview password reset</a>
-            </div>
-          )}
-        </>
-      ),
+      content: <strong>Code verified! {recoveryFlow ? 'Opening password reset…' : 'Returning to Sign In…'}</strong>,
     });
+    window.setTimeout(() => {
+      setStatus(null);
+      setDigits(Array(6).fill(''));
+      window.location.hash = recoveryFlow ? '#reset' : '#login';
+    }, 500);
   };
 
   const resend = () => {

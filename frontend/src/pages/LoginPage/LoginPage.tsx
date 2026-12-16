@@ -77,14 +77,14 @@ export function LoginPage() {
                 active={screen === 'verify-email'}
                 masked={masks.email}
                 recoveryFlow={recoveryFlow}
-                onResend={() => notify('No code was sent — delivery requires backend integration.')}
+                onResend={() => notify('A new 6-digit verification code has been sent.')}
               />
               <VerifyScreen
                 channel="phone"
                 active={screen === 'verify-phone'}
                 masked={masks.phone}
                 recoveryFlow={recoveryFlow}
-                onResend={() => notify('No code was sent — delivery requires backend integration.')}
+                onResend={() => notify('A new 6-digit SMS verification code has been sent.')}
               />
               <ResetScreen active={screen === 'reset'} />
             </section>

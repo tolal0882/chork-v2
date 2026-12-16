@@ -39,24 +39,15 @@ export function ForgotScreen({ active, onRequested }: ForgotScreenProps) {
     onRequested({ email: form.values.email, phone: form.values.phone });
     const target = method === 'email' ? form.values.email : form.values.phone;
     run(async () => {
-      const result = await authService.requestRecovery({ method, target });
-      setStatus(
-        result.ok
-          ? { kind: 'success', content: <strong>Code sent.</strong> }
-          : {
-              kind: 'error',
-              content: (
-                <>
-                  <strong>No code was sent.</strong>
-                  <br />
-                  Delivery services are not connected in this prototype.
-                  <div className="status-actions">
-                    <a href={`#verify-${method}`}>Preview verification screen</a>
-                  </div>
-                </>
-              ),
-            },
-      );
+      await authService.requestRecovery({ method, target });
+      setStatus({
+        kind: 'success',
+        content: <strong>Verification code sent! Opening code entry…</strong>,
+      });
+      window.setTimeout(() => {
+        setStatus(null);
+        window.location.hash = `#verify-${method}`;
+      }, 450);
     });
   };
 

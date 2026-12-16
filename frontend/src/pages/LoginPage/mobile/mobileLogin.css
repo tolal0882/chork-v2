@@ -707,7 +707,13 @@ body {
 .m-card-auth .requirements { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--m-muted); }
 .m-card-auth .requirements li.met { color: #16a34a; font-weight: 600; }
 .m-card-auth .otp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.m-card-auth .otp input { height: 48px; text-align: center; font-size: 18px; font-weight: 700; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.55); color: var(--m-ink); }
+.m-card-auth .otp input { width: 100%; height: 48px; text-align: center; font-size: 18px; font-weight: 700; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.65); color: var(--m-ink); outline: 0; }
+.m-card-auth .otp input:focus { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(0, 99, 252, 0.18); }
+.m-card-auth .prototype-note { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 11px; font-size: 12.5px; line-height: 17px; color: var(--m-muted); background: rgba(0, 99, 252, 0.08); border: 1px solid rgba(0, 99, 252, 0.16); }
+.m-card-auth .prototype-note i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 11px; background: var(--m-blue); color: #fff; }
+.m-card-auth .resend { text-align: center; font-size: 13px; color: var(--m-muted); }
+.m-card-auth .resend button { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--m-blue); cursor: pointer; }
+.m-card-auth .resend button:disabled { opacity: 0.55; cursor: default; }
 .m-card-auth .status-banner { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 18px; background: rgba(255, 255, 255, 0.72); border: 1px solid #dde4ef; color: var(--m-ink); }
 .m-card-auth .status-banner.error { background: #fef3f2; border-color: #fecdca; color: #b42318; }
 .m-card-auth .status-banner.success { background: #e6f6ec; border-color: #abefc6; color: #14532d; }

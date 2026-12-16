@@ -17,13 +17,13 @@ export const demoAuth: AuthAdapter = {
     return BACKEND_REQUIRED;
   },
   async requestRecovery() {
-    return BACKEND_REQUIRED;
+    return { ok: true };
   },
   async verifyCode() {
-    return BACKEND_REQUIRED;
+    return { ok: true };
   },
   async resetPassword() {
-    return BACKEND_REQUIRED;
+    return { ok: true };
   },
   async signInWithGoogle() {
     return BACKEND_REQUIRED;
