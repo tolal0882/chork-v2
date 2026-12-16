@@ -32,9 +32,23 @@ body {
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: #f6f8fb;
+  background: #eef3f9;
   overflow: hidden;
   pointer-events: none;
+  perspective: 1100px;
+}
+
+.m-bg-stage {
+  position: absolute;
+  inset: -12%;
+  transform: rotateX(18deg) scale(1.12);
+  transform-origin: center 55%;
+}
+
+.m-bg-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .m-bg-pic {
