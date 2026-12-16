@@ -13,7 +13,7 @@ use crate::{config::Config, state::AppState};
 async fn main() {
     tracing_subscriber::fmt::init();
     let cfg = Config::from_env();
-    let app_state = AppState::load(cfg.clone());
+    let app_state = AppState::load(cfg.clone()).await;
 
     // Live 15-second background prediction & online calibration loop
     let bg_state = app_state.clone();
@@ -23,7 +23,20 @@ async fn main() {
             ticker.tick().await;
             let rain = services::weather::refresh_rain_nowcast(&bg_state).await;
             let tick = bg_state.record_live_tick();
+            // Persist a rainfall snapshot to PostgreSQL every 5 minutes (20 ticks)
             if tick == 1 || tick % 20 == 0 {
+                if let Some(ref pool) = bg_state.db {
+                    let bias = *bg_state.online_rain_bias.read().await;
+                    let _ = sqlx::query(
+                        "INSERT INTO rainfall_logs (mm_per_hr, next_hour_mm_hr, bias_mm_hr, source) VALUES ($1, $2, $3, $4)",
+                    )
+                    .bind(rain.mm_per_hr)
+                    .bind(rain.model_next_hour_mm_hr)
+                    .bind(bias)
+                    .bind(&rain.source)
+                    .execute(pool)
+                    .await;
+                }
                 tracing::info!(
                     "Live 15s ML tick #{tick}: rain={} mm/hr (source={})",
                     rain.mm_per_hr,

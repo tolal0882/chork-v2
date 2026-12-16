@@ -5,8 +5,10 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use redis::aio::ConnectionManager as RedisConn;
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::sync::RwLock;
 
 use crate::{
@@ -141,10 +143,12 @@ pub struct AppState {
     pub live_ticks: Arc<AtomicU64>,
     pub last_tick_unix_s: Arc<AtomicU64>,
     pub online_rain_bias: Arc<RwLock<f64>>,
+    pub db: Option<PgPool>,
+    pub redis: Option<RedisConn>,
 }
 
 impl AppState {
-    pub fn load(cfg: Config) -> Self {
+    pub async fn load(cfg: Config) -> Self {
         let rainfall_model: RainfallModel =
             serde_json::from_str(include_str!("../models/rainfall_model.json"))
                 .expect("valid rainfall_model.json");
@@ -193,6 +197,68 @@ impl AppState {
             },
         );
 
+        let mut db = None;
+        if let Some(ref db_url) = cfg.database_url {
+            match PgPoolOptions::new()
+                .max_connections(5)
+                .acquire_timeout(Duration::from_secs(6))
+                .connect(db_url)
+                .await
+            {
+                Ok(pool) => {
+                    let _ = sqlx::query(
+                        "CREATE TABLE IF NOT EXISTS users (
+                            id SERIAL PRIMARY KEY,
+                            full_name TEXT NOT NULL DEFAULT '',
+                            username TEXT NOT NULL,
+                            email TEXT UNIQUE NOT NULL,
+                            phone TEXT NOT NULL DEFAULT '',
+                            password TEXT NOT NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                        )",
+                    )
+                    .execute(&pool)
+                    .await;
+                    let _ = sqlx::query(
+                        "CREATE TABLE IF NOT EXISTS rainfall_logs (
+                            id SERIAL PRIMARY KEY,
+                            recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            mm_per_hr DOUBLE PRECISION NOT NULL,
+                            next_hour_mm_hr DOUBLE PRECISION NOT NULL,
+                            bias_mm_hr DOUBLE PRECISION NOT NULL,
+                            source TEXT NOT NULL
+                        )",
+                    )
+                    .execute(&pool)
+                    .await;
+                    let _ = sqlx::query(
+                        "INSERT INTO users (full_name, username, email, phone, password)
+                         VALUES ('Demo Rider', 'demo', 'demo@chrok.app', '12345678', 'demo')
+                         ON CONFLICT (email) DO NOTHING",
+                    )
+                    .execute(&pool)
+                    .await;
+                    tracing::info!("Connected to PostgreSQL and verified schema");
+                    db = Some(pool);
+                }
+                Err(err) => tracing::warn!("PostgreSQL connection unavailable, using in-memory fallback: {err}"),
+            }
+        }
+
+        let mut redis = None;
+        if let Some(ref redis_url) = cfg.redis_url {
+            match redis::Client::open(redis_url.as_str()) {
+                Ok(client) => match RedisConn::new(client).await {
+                    Ok(conn) => {
+                        tracing::info!("Connected to Redis cache");
+                        redis = Some(conn);
+                    }
+                    Err(err) => tracing::warn!("Redis connection failed, using in-memory fallback: {err}"),
+                },
+                Err(err) => tracing::warn!("Invalid REDIS_URL: {err}"),
+            }
+        }
+
         Self {
             cfg,
             rainfall_model: Arc::new(rainfall_model),
@@ -211,6 +277,8 @@ impl AppState {
             live_ticks: Arc::new(AtomicU64::new(0)),
             last_tick_unix_s: Arc::new(AtomicU64::new(0)),
             online_rain_bias: Arc::new(RwLock::new(0.0)),
+            db,
+            redis,
         }
     }
 

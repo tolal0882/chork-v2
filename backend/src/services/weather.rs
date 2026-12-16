@@ -3,6 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use redis::AsyncCommands;
 use serde::Deserialize;
 
 use crate::{
@@ -164,6 +165,13 @@ pub async fn refresh_rain_nowcast(state: &AppState) -> RainNowcast {
         fetched_at: Instant::now(),
         nowcast: nowcast.clone(),
     });
+    drop(guard);
+
+    if let Some(mut conn) = state.redis.clone() {
+        if let Ok(json) = serde_json::to_string(&nowcast) {
+            let _: Result<(), _> = conn.set_ex("chrok:rain:nowcast", json, 60).await;
+        }
+    }
     nowcast
 }
 

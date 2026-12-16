@@ -25,6 +25,8 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
         "live_ticks": live_ticks,
         "last_tick_unix_s": last_tick_unix_s,
         "online_rain_bias_mm_hr": rain_bias,
+        "postgres_connected": state.db.is_some(),
+        "redis_connected": state.redis.is_some(),
         "impact_zones": state.impact_zones.len(),
         "training_hours": state.rainfall_model.training_hours,
         "road_nodes": state.nodes.len(),

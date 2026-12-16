@@ -1,6 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RainNowcast {
     pub mm_per_hr: f64,
     pub steps_mm_per_hr: Vec<f64>,
