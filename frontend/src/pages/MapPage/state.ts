@@ -13,7 +13,7 @@ export function createInitialState(lang: Lang): AppState {
     follow: true,
     saved: {},
     alertsOn: {},
-    lay: { flood: true, radar: true, places: true, shelters: true, b3d: false, traffic: false },
+    lay: { flood: true, radar: true, places: true, shelters: true, b3d: true, traffic: false },
     showLay: false,
     drawerOpen: true,
     query: '',
