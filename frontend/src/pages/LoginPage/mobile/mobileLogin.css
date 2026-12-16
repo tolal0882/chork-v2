@@ -294,10 +294,16 @@ body {
 }
 
 .m-login button:focus-visible,
-.m-login input:focus-visible,
 .m-login a:focus-visible {
   outline: 2px solid var(--m-blue);
   outline-offset: 2px;
+}
+
+.m-input input:focus,
+.m-input input:focus-visible,
+.m-card-auth .field input:focus-visible,
+.m-card-auth .field select:focus-visible {
+  outline: none;
 }
 
 .m-primary {
@@ -642,9 +648,9 @@ body {
 .m-card-auth .field.invalid input { border-color: #d92d20; }
 .m-card-auth .field-message { font-size: 12px; line-height: 16px; color: #d92d20; min-height: 0; }
 .m-card-auth .field-message:empty { display: none; }
-.m-card-auth .visibility { position: absolute; right: 6px; top: 29px; width: 36px; height: 36px; border: 0; background: transparent; color: var(--m-muted); cursor: pointer; display: grid; place-items: center; }
-.m-card-auth .visibility::before { content: "👁"; font-size: 15px; opacity: .7; }
-.m-card-auth .visibility.on::before { opacity: 1; }
+.m-card-auth .visibility { position: absolute; right: 6px; top: 29px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--m-muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.m-card-auth .visibility:hover,
+.m-card-auth .visibility.on { color: var(--m-ink); }
 .m-card-auth .segment {
   position: relative;
   display: grid;
