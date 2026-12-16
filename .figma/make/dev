@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-cd frontend
-[[ -d node_modules ]] || pnpm install --frozen-lockfile
-exec pnpm exec vite --host 0.0.0.0 --port "$PORT" --bypass-lock
