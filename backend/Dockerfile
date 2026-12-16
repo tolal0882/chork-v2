@@ -1,6 +1,7 @@
-FROM rust:1.84-slim AS builder
+FROM rust:1-slim AS builder
 WORKDIR /app
 COPY Cargo.toml ./
+COPY models ./models
 COPY src ./src
 RUN cargo build --release
 
