@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import maplibreCss from 'maplibre-gl/dist/maplibre-gl.css?inline';
 import tokensCss from '../../styles/tokens.css?inline';
 import baseCss from '../../styles/base.css?inline';
@@ -24,6 +24,12 @@ export function MapPage() {
 
   const { state, commands, sheet, viewport } = dash;
   const { view } = state;
+
+  useEffect(() => {
+    if (!document.documentElement.dataset.theme) {
+      document.documentElement.dataset.theme = dash.theme.theme;
+    }
+  }, [dash.theme.theme]);
   const searching = view === 'search';
   const navigating = view === 'nav';
 

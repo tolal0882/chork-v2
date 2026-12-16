@@ -51,7 +51,11 @@ export function createScene(env: SceneEnv) {
     const brand = cssVar('--brand');
     const halo = cssVar('--route-halo');
     const alt = cssVar('--mute');
-    const colors = { safe: cssVar('--dry'), watch: cssVar('--amber'), avoid: cssVar('--crimson') };
+    const colors = {
+      safe: cssVar('--flood-safe') || cssVar('--dry'),
+      watch: cssVar('--flood-watch') || cssVar('--amber'),
+      avoid: cssVar('--flood-avoid') || cssVar('--crimson'),
+    };
 
     markers.clear();
     rider.marker = null;

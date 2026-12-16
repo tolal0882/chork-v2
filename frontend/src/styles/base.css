@@ -10,7 +10,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
    keyboard never clip the sheet or the search panel. --drawerW / --railY drive
    the tablet and desktop left rail and are measured in JS. */
 .app{position:relative;height:100%;height:100dvh;height:var(--appH,100dvh);max-height:100dvh;width:100%;max-width:none;margin:0;overflow:hidden;--sheetH:220px;--kb:0px;--drawerW:320px;--railY:130px;--railLeft:16px;--mapLeft:0px;isolation:isolate}
-.glass{position:relative;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);border:1px solid var(--gedge);box-shadow:inset 0 1px 0 var(--ghi),0 1px 2px -1px rgba(0,0,0,.28),0 10px 28px -8px var(--gsh);isolation:isolate}
+.glass{position:relative;background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(210%);backdrop-filter:blur(16px) saturate(210%);border:1px solid var(--gedge);box-shadow:0 14px 36px var(--gsh),inset 1px 1px 0 var(--ghi),inset -1px -1px 0 var(--ghi2),inset 0 0 22px var(--ginner);isolation:isolate}
 .glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 30%,transparent 60%,rgba(255,255,255,.06))}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.glass{background:var(--gsolid)}}
 #map{position:absolute;inset:0;z-index:0;background:var(--bg);touch-action:none}
