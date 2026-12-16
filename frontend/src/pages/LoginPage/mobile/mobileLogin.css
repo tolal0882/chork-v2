@@ -645,10 +645,50 @@ body {
 .m-card-auth .visibility { position: absolute; right: 6px; top: 29px; width: 36px; height: 36px; border: 0; background: transparent; color: var(--m-muted); cursor: pointer; display: grid; place-items: center; }
 .m-card-auth .visibility::before { content: "👁"; font-size: 15px; opacity: .7; }
 .m-card-auth .visibility.on::before { opacity: 1; }
-.m-card-auth .segment { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: #e8edf3; border-radius: 999px; border: 0; }
-.m-card-auth .segment button { height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--m-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.m-card-auth .segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  background: rgba(232, 237, 243, 0.85);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+.m-card-auth .segment-glider {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  background: var(--m-blue);
+  box-shadow: 0 4px 12px rgba(0, 99, 252, 0.28);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+.m-card-auth .segment[data-active="phone"] .segment-glider {
+  transform: translateX(100%);
+}
+.m-card-auth .segment button {
+  position: relative;
+  z-index: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--m-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.22s ease;
+}
+.m-card-auth .segment button[aria-pressed="true"],
 .m-card-auth .segment button[aria-selected="true"],
-.m-card-auth .segment button.active { background: var(--m-blue); color: #fff; }
+.m-card-auth .segment button.active {
+  color: #fff;
+}
 .m-card-auth .check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--m-muted); cursor: pointer; }
 .m-card-auth .check input { margin-top: 2px; accent-color: var(--m-blue); }
 .m-card-auth .inline-link { border: 0; background: none; padding: 0; color: var(--m-blue); font: inherit; font-weight: 600; cursor: pointer; }
