@@ -758,12 +758,42 @@ body {
   }
 }
 
-/* Floating bilingual short-story pill — Tablet & Laptop ONLY (hidden on phones) */
+/* Flat 1:1 overlay canvas for tablet/laptop zoom-in story scene */
+.m-story-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* iPad / Tablet portrait: anchor login card cleanly in lower half so upper ~42% showcases the story */
+@media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
+  .m-login {
+    justify-content: flex-end;
+    align-items: center;
+    padding: 24px 32px 44px;
+  }
+  .m-card {
+    width: min(460px, 100%);
+    max-width: 460px;
+    padding: 26px 26px;
+    gap: 16px;
+  }
+  .m-story-pill {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(86vw, 440px);
+  }
+}
+
+/* Floating bilingual short-story pill — Tablet & Laptop ONLY (hidden on all phones) */
 .m-story-pill {
   display: none;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 600px) {
   .m-story-pill {
     position: absolute;
     left: 24px;
@@ -782,6 +812,14 @@ body {
     box-shadow: 0 8px 24px rgba(15, 27, 51, 0.10);
     font-family: 'Kantumruy Pro', Inter, system-ui, sans-serif;
     animation: mStoryFade .45s cubic-bezier(.22, 1, .36, 1);
+  }
+}
+
+@media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
+  .m-story-pill {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(86vw, 440px);
   }
 }
 

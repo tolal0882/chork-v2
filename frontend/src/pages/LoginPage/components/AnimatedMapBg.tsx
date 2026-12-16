@@ -49,6 +49,7 @@ const STORY_CAPTIONS = [
  */
 export function AnimatedMapBg() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const storyCanvasRef = useRef<HTMLCanvasElement>(null);
   const [captionIdx, setCaptionIdx] = useState(0);
 
   useEffect(() => {
@@ -65,9 +66,11 @@ export function AnimatedMapBg() {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const storyCanvas = storyCanvasRef.current;
+    if (!canvas || !storyCanvas) return;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const sctx = storyCanvas.getContext('2d');
+    if (!ctx || !sctx) return;
 
     let rafId = 0;
     let width = 0;
@@ -80,6 +83,9 @@ export function AnimatedMapBg() {
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      storyCanvas.width = Math.max(1, Math.floor(width * dpr));
+      storyCanvas.height = Math.max(1, Math.floor(height * dpr));
+      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener('resize', resize);
@@ -213,6 +219,7 @@ export function AnimatedMapBg() {
     };
 
     const drawSpeechBubble = (
+      c: CanvasRenderingContext2D,
       x: number,
       y: number,
       kmText: string,
@@ -222,65 +229,83 @@ export function AnimatedMapBg() {
       alpha: number,
     ) => {
       if (alpha <= 0.02) return;
-      ctx.save();
-      ctx.globalAlpha *= alpha;
-      ctx.translate(x, y);
+      c.save();
+      c.globalAlpha *= alpha;
+      c.translate(x, y);
 
-      ctx.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
-      const w1 = ctx.measureText(kmText).width;
-      ctx.font = '500 10.5px Inter, system-ui, sans-serif';
-      const w2 = ctx.measureText(enText).width;
+      c.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
+      const w1 = c.measureText(kmText).width;
+      c.font = '500 10.5px Inter, system-ui, sans-serif';
+      const w2 = c.measureText(enText).width;
       const bw = Math.max(w1, w2) + 24;
       const bh = 42;
 
-      ctx.shadowColor = 'rgba(15, 27, 51, 0.16)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 4;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-      ctx.beginPath();
-      ctx.roundRect(-bw / 2, -bh, bw, bh, 13);
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
+      c.shadowColor = 'rgba(15, 27, 51, 0.16)';
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 4;
+      c.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      c.beginPath();
+      c.roundRect(-bw / 2, -bh, bw, bh, 13);
+      c.fill();
+      c.shadowColor = 'transparent';
 
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = accent;
-      ctx.stroke();
+      c.lineWidth = 1.6;
+      c.strokeStyle = accent;
+      c.stroke();
 
-      // Speech bubble tail
       const tx = tailDir === 'left' ? -bw * 0.22 : bw * 0.22;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-      ctx.beginPath();
-      ctx.moveTo(tx - 6, -1);
-      ctx.lineTo(tx, 9);
-      ctx.lineTo(tx + 7, -1);
-      ctx.closePath();
-      ctx.fill();
+      c.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      c.beginPath();
+      c.moveTo(tx - 6, -1);
+      c.lineTo(tx, 9);
+      c.lineTo(tx + 7, -1);
+      c.closePath();
+      c.fill();
 
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
-      ctx.fillStyle = '#0f1b33';
-      ctx.fillText(kmText, 0, -bh + 14.5);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
+      c.fillStyle = '#0f1b33';
+      c.fillText(kmText, 0, -bh + 14.5);
 
-      ctx.font = '500 10.5px Inter, system-ui, sans-serif';
-      ctx.fillStyle = '#475569';
-      ctx.fillText(enText, 0, -bh + 30);
-      ctx.restore();
+      c.font = '500 10.5px Inter, system-ui, sans-serif';
+      c.fillStyle = '#475569';
+      c.fillText(enText, 0, -bh + 30);
+      c.restore();
     };
 
     /**
-     * Large cinematic street-level zoom scene (Tablet & Laptop only):
-     * Zooms smoothly into the flooded Phnom Penh street, plays the motorbike-pushing
-     * dialogue story, sweeps Chrok's dry bypass route, then zooms back out to the full map.
+     * Large cinematic street-level zoom scene on flat 1:1 overlay canvas (Tablet & Laptop only):
+     * Positioned mathematically in the exact open viewport area for iPad portrait, iPad landscape, and laptop.
      */
-    const drawZoomStoryScene = (elapsed: number, zoomBlend: number, sceneT: number) => {
+    const drawZoomStoryScene = (c: CanvasRenderingContext2D, elapsed: number, zoomBlend: number, sceneT: number) => {
       if (zoomBlend <= 0.01) return;
 
-      // Scene sits cleanly on the left/upper showcase area of tablet/laptop
-      const cx = width >= 1100 ? width * 0.30 : width * 0.34;
-      const cy = height * 0.50;
-      const baseW = Math.min(460, width * 0.44);
-      const scale = (baseW / 420) * lerp(0.55, 1.04, easeOutCubic(zoomBlend));
+      const isTabletPortrait = height > width;
+      let cx: number;
+      let cy: number;
+      let maxW: number;
+
+      if (isTabletPortrait) {
+        // iPad portrait: login card sits in the lower half; scene centers cleanly in the upper showcase
+        cx = width * 0.5;
+        cy = Math.max(205, height * 0.245);
+        maxW = Math.min(460, width - 64);
+      } else if (width >= 1280) {
+        // Laptop / desktop: card is 460px + 80px right padding -> open left column is [0 .. width - 540]
+        const openW = Math.max(320, width - 540);
+        cx = openW * 0.5;
+        cy = height * 0.53;
+        maxW = Math.min(500, openW - 64);
+      } else {
+        // iPad landscape (768..1279px wide): card is 440px + 56px right padding -> open left column is [0 .. width - 496]
+        const openW = Math.max(280, width - 496);
+        cx = openW * 0.5;
+        cy = height * 0.54;
+        maxW = Math.min(430, openW - 40);
+      }
+
+      const scale = (maxW / 420) * lerp(0.58, 1.0, easeOutCubic(zoomBlend));
 
       const inPush = sceneT < 0.56;
       const inScan = sceneT >= 0.56 && sceneT < 0.74;
@@ -297,288 +322,273 @@ export function AnimatedMapBg() {
       const bob = inPush ? Math.abs(stride) * 2.6 : inCruise ? Math.sin(elapsed * 0.025) * 1.2 : 0.7;
       const wheelRot = elapsed * (inCruise ? 0.024 : 0.0045);
 
-      ctx.save();
-      ctx.globalAlpha = clamp01(zoomBlend * 1.15);
-      ctx.translate(cx, cy);
-      ctx.scale(scale, scale);
+      c.save();
+      c.globalAlpha = clamp01(zoomBlend * 1.15);
+      c.translate(cx, cy);
+      c.scale(scale, scale);
 
-      // Large frosted cinematic showcase card (420 x 236)
-      ctx.shadowColor = 'rgba(15, 27, 51, 0.22)';
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 12;
-      ctx.fillStyle = 'rgba(244, 248, 253, 0.90)';
-      ctx.beginPath();
-      ctx.roundRect(-210, -118, 420, 236, 30);
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.stroke();
+      c.shadowColor = 'rgba(15, 27, 51, 0.20)';
+      c.shadowBlur = 32;
+      c.shadowOffsetY = 12;
+      c.fillStyle = 'rgba(244, 248, 253, 0.92)';
+      c.beginPath();
+      c.roundRect(-210, -118, 420, 236, 30);
+      c.fill();
+      c.shadowColor = 'transparent';
+      c.lineWidth = 2;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+      c.stroke();
 
-      // Clip interior scene
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(-210, -118, 420, 236, 30);
-      ctx.clip();
+      c.save();
+      c.beginPath();
+      c.roundRect(-210, -118, 420, 236, 30);
+      c.clip();
 
-      // Soft sky / Phnom Penh shophouse silhouette backdrop
-      const sky = ctx.createLinearGradient(0, -118, 0, 50);
+      const sky = c.createLinearGradient(0, -118, 0, 50);
       sky.addColorStop(0, inCruise ? '#dbeafe' : '#cbd5e1');
       sky.addColorStop(1, '#eef4fb');
-      ctx.fillStyle = sky;
-      ctx.fillRect(-210, -118, 420, 175);
+      c.fillStyle = sky;
+      c.fillRect(-210, -118, 420, 175);
 
-      // Subtle Phnom Penh shophouses & trees in background
-      ctx.fillStyle = 'rgba(186, 203, 224, 0.55)';
+      c.fillStyle = 'rgba(186, 203, 224, 0.55)';
       [
-        [-195, -24, 52, 74],
-        [-138, -38, 60, 88],
-        [-72, -16, 48, 66],
-        [18, -32, 64, 82],
-        [90, -22, 54, 72],
-        [152, -36, 56, 86],
-      ].forEach(([bx, by, bw, bh]) => {
-        ctx.fillRect(bx, by, bw, bh);
-      });
-      // Green street trees
-      ctx.fillStyle = 'rgba(134, 214, 160, 0.55)';
+        [-195, -24, 52, 74], [-138, -38, 60, 88], [-72, -16, 48, 66],
+        [18, -32, 64, 82], [90, -22, 54, 72], [152, -36, 56, 86],
+      ].forEach(([bx, by, bw, bh]) => c.fillRect(bx, by, bw, bh));
+
+      c.fillStyle = 'rgba(134, 214, 160, 0.55)';
       [[-10, 14, 22], [148, 18, 20], [-162, 20, 18]].forEach(([tx, ty, tr]) => {
-        ctx.beginPath();
-        ctx.arc(tx, ty, tr, 0, TAU);
-        ctx.fill();
+        c.beginPath();
+        c.arc(tx, ty, tr, 0, TAU);
+        c.fill();
       });
 
-      // Street asphalt
-      ctx.fillStyle = inCruise ? '#dbeafe' : '#cbd5e1';
-      ctx.fillRect(-210, 44, 420, 76);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([16, 16]);
-      ctx.lineDashOffset = inCruise ? -(elapsed * 0.11) : -(elapsed * 0.02);
-      ctx.beginPath();
-      ctx.moveTo(-210, 74);
-      ctx.lineTo(210, 74);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      c.fillStyle = inCruise ? '#dbeafe' : '#cbd5e1';
+      c.fillRect(-210, 44, 420, 76);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      c.lineWidth = 2.6;
+      c.setLineDash([16, 16]);
+      c.lineDashOffset = inCruise ? -(elapsed * 0.11) : -(elapsed * 0.02);
+      c.beginPath();
+      c.moveTo(-210, 74);
+      c.lineTo(210, 74);
+      c.stroke();
+      c.setLineDash([]);
 
-      // Floodwater & diagonal rain
       if (floodAlpha > 0.02) {
-        ctx.fillStyle = `rgba(37, 138, 232, ${0.34 * floodAlpha})`;
-        ctx.fillRect(-210, 48, 420, 72);
+        c.fillStyle = `rgba(37, 138, 232, ${0.34 * floodAlpha})`;
+        c.fillRect(-210, 48, 420, 72);
 
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 * floodAlpha})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
+        c.strokeStyle = `rgba(255, 255, 255, ${0.65 * floodAlpha})`;
+        c.lineWidth = 2;
+        c.beginPath();
         for (let wx = -210; wx <= 210; wx += 10) {
           const wy = 52 + Math.sin(wx * 0.065 + elapsed * 0.007) * 2.6;
-          if (wx === -210) ctx.moveTo(wx, wy);
-          else ctx.lineTo(wx, wy);
+          if (wx === -210) c.moveTo(wx, wy);
+          else c.lineTo(wx, wy);
         }
-        ctx.stroke();
+        c.stroke();
 
-        ctx.strokeStyle = `rgba(37, 99, 235, ${0.28 * floodAlpha})`;
-        ctx.lineWidth = 1.6;
+        c.strokeStyle = `rgba(37, 99, 235, ${0.28 * floodAlpha})`;
+        c.lineWidth = 1.6;
         for (let i = 0; i < 24; i++) {
           const rx = ((i * 29 + elapsed * 0.07) % 440) - 220;
           const ry = ((i * 37 + elapsed * 0.18) % 236) - 118;
-          ctx.beginPath();
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 7, ry + 16);
-          ctx.stroke();
+          c.beginPath();
+          c.moveTo(rx, ry);
+          c.lineTo(rx - 7, ry + 16);
+          c.stroke();
         }
       }
 
-      // Chrok AI radar scan sweep
       if (inScan) {
         const sp = (sceneT - 0.56) / 0.18;
         const rad = 22 + sp * 175;
-        ctx.strokeStyle = `rgba(0, 99, 252, ${0.62 * (1 - sp)})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(travel + 16, 36, rad, 0, TAU);
-        ctx.stroke();
+        c.strokeStyle = `rgba(0, 99, 252, ${0.62 * (1 - sp)})`;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(travel + 16, 36, rad, 0, TAU);
+        c.stroke();
       }
 
-      // Dry blue Chrok route stripe
       if (inCruise) {
-        ctx.strokeStyle = '#0063fc';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(-210, 72);
-        ctx.lineTo(210, 72);
-        ctx.stroke();
+        c.strokeStyle = '#0063fc';
+        c.lineWidth = 6;
+        c.beginPath();
+        c.moveTo(-210, 72);
+        c.lineTo(210, 72);
+        c.stroke();
       }
 
-      // --- HELPER PERSON PUSHING FROM BEHIND (1.35x larger & expressive!) ---
+      // Helper person pushing from behind
       const helperX = inCruise ? -18 : travel - 48;
       const helperY = 44 - (inPush ? Math.abs(stride) * 2.4 : 0);
-      ctx.save();
-      ctx.translate(helperX, helperY);
-      ctx.scale(1.38, 1.38);
+      c.save();
+      c.translate(helperX, helperY);
+      c.scale(1.38, 1.38);
 
-      ctx.strokeStyle = '#1e3a5f';
-      ctx.lineWidth = 4.2;
-      ctx.lineCap = 'round';
+      c.strokeStyle = '#1e3a5f';
+      c.lineWidth = 4.2;
+      c.lineCap = 'round';
       const legSwing = inPush ? stride * 7.5 : 0;
-      ctx.beginPath();
-      ctx.moveTo(-2, 4);
-      ctx.lineTo(-4 - legSwing, 16);
-      ctx.moveTo(2, 4);
-      ctx.lineTo(5 + legSwing, 16);
-      ctx.stroke();
+      c.beginPath();
+      c.moveTo(-2, 4);
+      c.lineTo(-4 - legSwing, 16);
+      c.moveTo(2, 4);
+      c.lineTo(5 + legSwing, 16);
+      c.stroke();
 
       const lean = inPush ? 0.34 : inScan ? 0.14 : -0.04;
-      ctx.save();
-      ctx.rotate(lean);
-      ctx.fillStyle = '#0d9488';
-      ctx.beginPath();
-      ctx.roundRect(-7, -14, 13, 19, 6);
-      ctx.fill();
+      c.save();
+      c.rotate(lean);
+      c.fillStyle = '#0d9488';
+      c.beginPath();
+      c.roundRect(-7, -14, 13, 19, 6);
+      c.fill();
 
-      ctx.strokeStyle = '#14b8a6';
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
+      c.strokeStyle = '#14b8a6';
+      c.lineWidth = 3.8;
+      c.beginPath();
       if (inCruise) {
         const wave = Math.sin(elapsed * 0.018) * 5;
-        ctx.moveTo(3, -10);
-        ctx.lineTo(10, -23 + wave);
+        c.moveTo(3, -10);
+        c.lineTo(10, -23 + wave);
       } else {
-        ctx.moveTo(4, -9);
-        ctx.lineTo(23, -5);
+        c.moveTo(4, -9);
+        c.lineTo(23, -5);
       }
-      ctx.stroke();
+      c.stroke();
 
-      ctx.fillStyle = '#f5cfa0';
-      ctx.beginPath();
-      ctx.arc(1, -20, 5.5, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#0f766e';
-      ctx.beginPath();
-      ctx.arc(1, -21.5, 5.8, Math.PI, TAU);
-      ctx.fill();
-      ctx.restore();
-      ctx.restore();
+      c.fillStyle = '#f5cfa0';
+      c.beginPath();
+      c.arc(1, -20, 5.5, 0, TAU);
+      c.fill();
+      c.fillStyle = '#0f766e';
+      c.beginPath();
+      c.arc(1, -21.5, 5.8, Math.PI, TAU);
+      c.fill();
+      c.restore();
+      c.restore();
 
-      // --- MOTORBIKE + RIDER #1 (1.38x larger!) ---
-      ctx.save();
-      ctx.translate(travel + 12, 44 - bob);
-      ctx.scale(1.38, 1.38);
+      // Motorbike + Rider #1
+      c.save();
+      c.translate(travel + 12, 44 - bob);
+      c.scale(1.38, 1.38);
 
       if (inCruise) {
-        ctx.strokeStyle = 'rgba(0, 99, 252, 0.48)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-36, -6);
-        ctx.lineTo(-60, -6);
-        ctx.moveTo(-32, 2);
-        ctx.lineTo(-52, 2);
-        ctx.stroke();
+        c.strokeStyle = 'rgba(0, 99, 252, 0.48)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(-36, -6);
+        c.lineTo(-60, -6);
+        c.moveTo(-32, 2);
+        c.lineTo(-52, 2);
+        c.stroke();
       }
 
       [-15, 16].forEach((wx) => {
-        ctx.save();
-        ctx.translate(wx, 10);
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.arc(0, 0, 8.5, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath();
-        ctx.arc(0, 0, 4.2, 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 1.2;
-        ctx.rotate(wheelRot);
-        ctx.beginPath();
-        ctx.moveTo(-4, 0);
-        ctx.lineTo(4, 0);
-        ctx.moveTo(0, -4);
-        ctx.lineTo(0, 4);
-        ctx.stroke();
-        ctx.restore();
+        c.save();
+        c.translate(wx, 10);
+        c.fillStyle = '#1e293b';
+        c.beginPath();
+        c.arc(0, 0, 8.5, 0, TAU);
+        c.fill();
+        c.fillStyle = '#cbd5e1';
+        c.beginPath();
+        c.arc(0, 0, 4.2, 0, TAU);
+        c.fill();
+        c.strokeStyle = '#64748b';
+        c.lineWidth = 1.2;
+        c.rotate(wheelRot);
+        c.beginPath();
+        c.moveTo(-4, 0);
+        c.lineTo(4, 0);
+        c.moveTo(0, -4);
+        c.lineTo(0, 4);
+        c.stroke();
+        c.restore();
       });
 
-      ctx.fillStyle = '#0063fc';
-      ctx.beginPath();
-      ctx.moveTo(-22, 1);
-      ctx.lineTo(-4, 1);
-      ctx.lineTo(5, 7);
-      ctx.lineTo(13, -7);
-      ctx.lineTo(20, -6);
-      ctx.lineTo(18, 8);
-      ctx.lineTo(-18, 9);
-      ctx.closePath();
-      ctx.fill();
+      c.fillStyle = '#0063fc';
+      c.beginPath();
+      c.moveTo(-22, 1);
+      c.lineTo(-4, 1);
+      c.lineTo(5, 7);
+      c.lineTo(13, -7);
+      c.lineTo(20, -6);
+      c.lineTo(18, 8);
+      c.lineTo(-18, 9);
+      c.closePath();
+      c.fill();
 
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(-19, -4, 18, 5, 2.5);
-      ctx.fill();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-20, -2);
-      ctx.lineTo(-24, -2);
-      ctx.stroke();
+      c.fillStyle = '#0f172a';
+      c.beginPath();
+      c.roundRect(-19, -4, 18, 5, 2.5);
+      c.fill();
+      c.strokeStyle = '#94a3b8';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-20, -2);
+      c.lineTo(-24, -2);
+      c.stroke();
 
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(13, -7);
-      ctx.lineTo(10, -14);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.58)';
-      ctx.beginPath();
-      ctx.moveTo(20, -6);
-      ctx.lineTo(44, -14);
-      ctx.lineTo(44, 3);
-      ctx.closePath();
-      ctx.fill();
+      c.strokeStyle = '#0f172a';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(13, -7);
+      c.lineTo(10, -14);
+      c.stroke();
+      c.fillStyle = 'rgba(253, 224, 71, 0.58)';
+      c.beginPath();
+      c.moveTo(20, -6);
+      c.lineTo(44, -14);
+      c.lineTo(44, 3);
+      c.closePath();
+      c.fill();
 
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.roundRect(-10, -20, 12, 17, 5);
-      ctx.fill();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 3.4;
-      ctx.beginPath();
-      ctx.moveTo(0, -15);
-      ctx.lineTo(10, -13);
-      ctx.stroke();
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(-4, -3);
-      ctx.lineTo(4, 3);
-      ctx.lineTo(3, 9);
-      ctx.stroke();
-      ctx.fillStyle = '#f5cfa0';
-      ctx.beginPath();
-      ctx.arc(-3, -25, 5.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#0063fc';
-      ctx.beginPath();
-      ctx.arc(-3, -26.2, 5.8, Math.PI * 0.9, TAU * 1.05);
-      ctx.fill();
-      ctx.restore();
+      c.fillStyle = '#f59e0b';
+      c.beginPath();
+      c.roundRect(-10, -20, 12, 17, 5);
+      c.fill();
+      c.strokeStyle = '#fbbf24';
+      c.lineWidth = 3.4;
+      c.beginPath();
+      c.moveTo(0, -15);
+      c.lineTo(10, -13);
+      c.stroke();
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 3.8;
+      c.beginPath();
+      c.moveTo(-4, -3);
+      c.lineTo(4, 3);
+      c.lineTo(3, 9);
+      c.stroke();
+      c.fillStyle = '#f5cfa0';
+      c.beginPath();
+      c.arc(-3, -25, 5.2, 0, TAU);
+      c.fill();
+      c.fillStyle = '#0063fc';
+      c.beginPath();
+      c.arc(-3, -26.2, 5.8, Math.PI * 0.9, TAU * 1.05);
+      c.fill();
+      c.restore();
 
-      // Water splashes around boots & wheels
       if (floodAlpha > 0.08) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * floodAlpha})`;
+        c.fillStyle = `rgba(255, 255, 255, ${0.9 * floodAlpha})`;
         for (let s = 0; s < 8; s++) {
           const sp = (elapsed * 0.005 + s * 0.17) % 1;
           const sx = travel - 36 + s * 13 + Math.cos(s * 2.1) * sp * 12;
           const sy = 56 - Math.sin(sp * Math.PI) * 14;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2.2 * (1 - sp * 0.5), 0, TAU);
-          ctx.fill();
+          c.beginPath();
+          c.arc(sx, sy, 2.2 * (1 - sp * 0.5), 0, TAU);
+          c.fill();
         }
       }
 
-      // --- DIALOGUE SPEECH BUBBLES (what the riders are talking about!) ---
       if (sceneT >= 0.04 && sceneT < 0.30) {
         const a = clamp01(Math.min((sceneT - 0.04) / 0.06, (0.30 - sceneT) / 0.06));
         drawSpeechBubble(
+          c,
           Math.max(-90, Math.min(95, travel + 22)),
           -28,
           '«អូយ! ម៉ូតូរលត់ហើយ ទឹកលិចជ្រៅណាស់!»',
@@ -590,6 +600,7 @@ export function AnimatedMapBg() {
       } else if (sceneT >= 0.30 && sceneT < 0.58) {
         const a = clamp01(Math.min((sceneT - 0.30) / 0.06, (0.58 - sceneT) / 0.06));
         drawSpeechBubble(
+          c,
           Math.max(-95, Math.min(85, helperX + 10)),
           -28,
           '«ចាំខ្ញុំជួយរុញ! លើកក្រោយមើល Chrok សិន!»',
@@ -601,6 +612,7 @@ export function AnimatedMapBg() {
       } else if (sceneT >= 0.58 && sceneT < 0.96) {
         const a = clamp01(Math.min((sceneT - 0.58) / 0.06, (0.96 - sceneT) / 0.06));
         drawSpeechBubble(
+          c,
           0,
           -34,
           '«អរគុណច្រើន! Chrok រកឃើញផ្លូវស្ងួតហើយ!»',
@@ -611,14 +623,14 @@ export function AnimatedMapBg() {
         );
       }
 
-      ctx.restore();
-      ctx.restore();
+      c.restore();
+      c.restore();
     };
 
     const render = (now: number) => {
       const elapsed = Math.max(0, now - TOUR_EPOCH_MS);
       const cam = sampleCamera(elapsed);
-      const isTabletOrLaptop = width >= 768;
+      const isTabletOrLaptop = width >= 768 && height >= 600;
       const isPortraitPhone = height > width && width < 768;
 
       // Compute zoom-in / zoom-out envelope for tablet & laptop story
@@ -875,9 +887,10 @@ export function AnimatedMapBg() {
 
       ctx.restore();
 
-      // 10. Tablet & Laptop ONLY: smooth zoom-in to large motorbike-pushing story with dialogue, then zoom back out!
+      // 10. Flat 1:1 overlay canvas for Tablet & Laptop zoom-in story scene
+      sctx.clearRect(0, 0, width, height);
       if (isTabletOrLaptop && zoomBlend > 0.01) {
-        drawZoomStoryScene(elapsed, zoomBlend, sceneT);
+        drawZoomStoryScene(sctx, elapsed, zoomBlend, sceneT);
       }
 
       rafId = requestAnimationFrame(render);
@@ -898,6 +911,7 @@ export function AnimatedMapBg() {
         <canvas ref={canvasRef} className="m-bg-canvas" />
       </div>
       <div className="m-bg-tint" />
+      <canvas ref={storyCanvasRef} className="m-story-canvas" />
       <div className="m-story-pill" key={captionIdx}>
         <span className={`m-story-badge ${caption.kind}`}>{caption.badge}</span>
         <div className="m-story-copy">
