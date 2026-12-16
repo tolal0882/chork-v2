@@ -26,6 +26,8 @@ export interface RemoteTrafficSegment {
   elevation_m: number;
   flood_cm: number;
   congestion: number;
+  level: string;
+  color: string;
   est_speed_kmh: number;
   moto_share: number;
   tuk_share: number;

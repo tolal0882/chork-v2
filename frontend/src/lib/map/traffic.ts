@@ -1,5 +1,40 @@
-import type { ExpressionSpecification, FilterSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { fetchTrafficSegments, type RemoteTrafficSegment } from '../../services/apiClient';
 import { labelAnchorId } from './anchor';
+
+const LIVE_SOURCE = 'chrok-live-traffic';
+const LIVE_LAYER = 'chrok-live-traffic-flow';
+const liveCache = new Map<number, { ts: number; data: GeoJSON.FeatureCollection }>();
+
+function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: segs.map((s) => ({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: [s.start, s.end] },
+      properties: { color: s.color || '#22C55E', congestion: s.congestion, name: s.name, speed: s.est_speed_kmh },
+    })),
+  };
+}
+
+function syncLiveTraffic(map: MapLibreMap, step: number): void {
+  const cached = liveCache.get(step);
+  const now = Date.now();
+  const apply = (fc: GeoJSON.FeatureCollection) => {
+    const src = map.getSource(LIVE_SOURCE) as GeoJSONSource | undefined;
+    if (src) src.setData(fc);
+  };
+  if (cached && now - cached.ts < 60_000) {
+    apply(cached.data);
+    return;
+  }
+  fetchTrafficSegments(step).then((segs) => {
+    if (!segs?.length) return;
+    const fc = segmentsToGeoJson(segs);
+    liveCache.set(step, { ts: Date.now(), data: fc });
+    apply(fc);
+  });
+}
 
 /*
  * Traffic is painted from OpenFreeMap's own OpenMapTiles transportation layer,
@@ -283,5 +318,28 @@ export function ensureTrafficLayer(map: MapLibreMap, step: number, visible: bool
     );
   }
 
+  if (!map.getSource(LIVE_SOURCE)) {
+    map.addSource(LIVE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  }
+  if (!map.getLayer(LIVE_LAYER)) {
+    map.addLayer(
+      {
+        id: LIVE_LAYER,
+        type: 'line',
+        source: LIVE_SOURCE,
+        minzoom: 10,
+        layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 14, 5.2, 18, 9.5],
+          'line-opacity': 0.94,
+        },
+      },
+      before,
+    );
+  }
+
   updateTraffic(map, step, visible);
+  if (map.getLayer(LIVE_LAYER)) map.setLayoutProperty(LIVE_LAYER, 'visibility', visibility);
+  if (visible) syncLiveTraffic(map, step);
 }

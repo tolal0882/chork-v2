@@ -2,7 +2,7 @@ use std::{cmp::Ordering, collections::BinaryHeap};
 
 use crate::{
     models::route::RouteOption,
-    services::{flood_model::predict_depth_cm, traffic_model::estimate_congestion},
+    services::{flood_model::predict_depth_cm, traffic_model::predict_traffic},
     state::AppState,
 };
 
@@ -52,7 +52,9 @@ fn run_dijkstra(
     start: usize,
     goal: usize,
     rain_mm_hr: f64,
+    rain_3h: f64,
     vehicle: &str,
+    step: usize,
     avoid_flood: bool,
 ) -> Option<RouteOption> {
     let n = state.nodes.len();
@@ -73,15 +75,15 @@ fn run_dijkstra(
         }
         for &(next, edge_idx) in &state.adj[node] {
             let edge = &state.edges[edge_idx];
-            let flood_cm = predict_depth_cm(edge.elev_m, 1500.0, rain_mm_hr, 1.0);
-            let congestion = estimate_congestion(state, &edge.hw, rain_mm_hr, flood_cm);
-            let eff_speed_mps = ((edge.speed_kmh * (1.0 - 0.55 * congestion)).max(6.0)) / 3.6;
+            let flood_cm = predict_depth_cm(state, edge.elev_m, edge.dep_m, 1500.0, 1.2, 1.8, rain_mm_hr, rain_3h, 1.0);
+            let (_cong, speed_ratio) = predict_traffic(state, &edge.hw, edge.cbd_km, edge.moto_share, rain_mm_hr, flood_cm, step);
+            let eff_speed_mps = (edge.speed_kmh * speed_ratio).max(5.5) / 3.6;
             let mut weight = edge.len_m / eff_speed_mps;
 
             if avoid_flood && flood_cm >= clearance {
-                weight *= 25.0; // Heavy detour penalty when flood exceeds vehicle clearance
+                weight *= 30.0; // Avoid impassable roads for this vehicle
             } else if avoid_flood && flood_cm > 0 {
-                weight *= 1.0 + (flood_cm as f64) * 0.2;
+                weight *= 1.0 + (flood_cm as f64) * 0.25;
             }
 
             let next_cost = cost + weight;
@@ -106,9 +108,9 @@ fn run_dijkstra(
 
     while let Some((p, edge_idx)) = prev[cur] {
         let edge = &state.edges[edge_idx];
-        let flood_cm = predict_depth_cm(edge.elev_m, 1500.0, rain_mm_hr, 1.0);
-        let congestion = estimate_congestion(state, &edge.hw, rain_mm_hr, flood_cm);
-        let eff_speed_mps = ((edge.speed_kmh * (1.0 - 0.55 * congestion)).max(6.0)) / 3.6;
+        let flood_cm = predict_depth_cm(state, edge.elev_m, edge.dep_m, 1500.0, 1.2, 1.8, rain_mm_hr, rain_3h, 1.0);
+        let (_cong, speed_ratio) = predict_traffic(state, &edge.hw, edge.cbd_km, edge.moto_share, rain_mm_hr, flood_cm, step);
+        let eff_speed_mps = (edge.speed_kmh * speed_ratio).max(5.5) / 3.6;
         total_m += edge.len_m;
         total_sec += edge.len_m / eff_speed_mps;
         if flood_cm > max_water {
@@ -126,7 +128,7 @@ fn run_dijkstra(
         .into_iter()
         .map(|idx| {
             let pt = state.nodes[idx];
-            [pt[1], pt[0]] // [lng, lat]
+            [pt[1], pt[0]]
         })
         .collect();
 
@@ -147,15 +149,17 @@ pub fn plan_routes(
     dest_lat: f64,
     dest_lng: f64,
     vehicle: &str,
+    step: usize,
     rain_mm_hr: f64,
+    rain_3h: f64,
 ) -> Vec<RouteOption> {
     let start = nearest_node(&state.nodes, origin_lat, origin_lng);
     let goal = nearest_node(&state.nodes, dest_lat, dest_lng);
     let mut out = Vec::new();
-    if let Some(dry) = run_dijkstra(state, start, goal, rain_mm_hr, vehicle, true) {
+    if let Some(dry) = run_dijkstra(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, true) {
         out.push(dry);
     }
-    if let Some(fast) = run_dijkstra(state, start, goal, rain_mm_hr, vehicle, false) {
+    if let Some(fast) = run_dijkstra(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, false) {
         out.push(fast);
     }
     out

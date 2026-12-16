@@ -7,7 +7,7 @@ import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
-import { fetchFloodSpots } from '../../services/apiClient';
+import { fetchFloodSpots, planLiveRoute } from '../../services/apiClient';
 import { HOME, ROUTES, places, resolveRecord, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
@@ -112,17 +112,22 @@ export function useDashboard() {
 
   useEffect(() => {
     let active = true;
-    fetchFloodSpots().then((remote) => {
-      if (!active || !remote?.length) return;
-      remote.forEach((item, idx) => {
-        if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length === 4) {
-          spots[idx].d = item.depths_cm as [number, number, number, number];
-        }
+    const refreshLive = () => {
+      fetchFloodSpots().then((remote) => {
+        if (!active || !remote?.length) return;
+        remote.forEach((item, idx) => {
+          if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length === 4) {
+            spots[idx].d = item.depths_cm as [number, number, number, number];
+          }
+        });
+        map()?.draw();
       });
-      map()?.draw();
-    });
+    };
+    refreshLive();
+    const timer = window.setInterval(refreshLive, 60_000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -233,6 +238,31 @@ export function useDashboard() {
       /* Route cards and Start must be visible immediately on phones. */
       sheet.setHeight(snap('dir', 1));
       afterCommit(() => map()?.flyRoute(route));
+
+      const dest = resolveRecord(ref).p;
+      const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto';
+      planLiveRoute({
+        origin_lat: HOME[0],
+        origin_lng: HOME[1],
+        dest_lat: dest[0],
+        dest_lng: dest[1],
+        vehicle,
+        step: stateRef.current.T,
+      }).then((liveOptions) => {
+        if (!liveOptions?.length || stateRef.current.view !== 'dir') return;
+        const dryOpt = liveOptions.find((o) => o.kind === 'dry');
+        const fastOpt = liveOptions.find((o) => o.kind === 'fast');
+        const nextRoute: RouteModel = {
+          ...route,
+          ...(dryOpt && dryOpt.coordinates.length >= 2
+            ? { dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), dk: dryOpt.distance_km }
+            : {}),
+          ...(fastOpt && fastOpt.coordinates.length >= 2
+            ? { fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), fk: fastOpt.distance_km }
+            : {}),
+        };
+        dispatch({ type: 'openDirections', ref, route: nextRoute, wide: wideNow() });
+      });
       return route;
     },
 

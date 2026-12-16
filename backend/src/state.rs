@@ -9,13 +9,12 @@ use tokio::sync::RwLock;
 use crate::{
     config::Config,
     models::flood::RainNowcast,
+    services::mlp::MlpModel,
 };
 
 #[derive(Clone, Deserialize)]
 pub struct RainfallModel {
     pub training_hours: usize,
-    pub next_hour_weights: Vec<f64>,
-    pub monthly_mean_mm_hr: HashMap<String, f64>,
     pub hourly_mean_mm_hr: HashMap<String, f64>,
 }
 
@@ -29,6 +28,16 @@ pub struct SpotSeed {
     pub basin_factor: f64,
     pub elevation_m: f64,
     pub wetland_dist_m: f64,
+    #[serde(default)]
+    pub local_dep_m: f64,
+    #[serde(default = "default_km")]
+    pub waterway_dist_km: f64,
+    #[serde(default = "default_km")]
+    pub flood2013_dist_km: f64,
+}
+
+fn default_km() -> f64 {
+    1.5
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -62,19 +71,20 @@ pub struct RoadEdge {
     pub elev_m: f64,
     pub speed_kmh: f64,
     pub moto_share: f64,
+    #[serde(default)]
+    pub dep_m: f64,
+    #[serde(default = "default_cbd")]
+    pub cbd_km: f64,
+}
+
+fn default_cbd() -> f64 {
+    3.0
 }
 
 #[derive(Clone, Deserialize)]
 pub struct RoadGraphRaw {
     pub nodes: Vec<[f64; 3]>,
     pub edges: Vec<RoadEdge>,
-}
-
-#[derive(Clone, Deserialize)]
-pub struct TrafficModel {
-    pub rush_hours_utc7: HashMap<String, f64>,
-    pub rain_congestion_per_mm_hr: f64,
-    pub flood_congestion_per_cm: f64,
 }
 
 #[derive(Clone)]
@@ -96,10 +106,12 @@ pub struct CachedRain {
 pub struct AppState {
     pub cfg: Config,
     pub rainfall_model: Arc<RainfallModel>,
-    pub traffic_model: Arc<TrafficModel>,
+    pub rainfall_mlp: Arc<MlpModel>,
+    pub flood_mlp: Arc<MlpModel>,
+    pub traffic_mlp: Arc<MlpModel>,
     pub pp_data: Arc<PhnomPenhData>,
     pub nodes: Arc<Vec<[f64; 3]>>,
-    pub adj: Arc<Vec<Vec<(usize, usize)>>>, // node -> [(neighbor_node, edge_index)]
+    pub adj: Arc<Vec<Vec<(usize, usize)>>>,
     pub edges: Arc<Vec<RoadEdge>>,
     pub users: Arc<RwLock<HashMap<String, UserAccount>>>,
     pub rain_cache: Arc<RwLock<Option<CachedRain>>>,
@@ -110,9 +122,15 @@ impl AppState {
         let rainfall_model: RainfallModel =
             serde_json::from_str(include_str!("../models/rainfall_model.json"))
                 .expect("valid rainfall_model.json");
-        let traffic_model: TrafficModel =
-            serde_json::from_str(include_str!("../models/traffic_model.json"))
-                .expect("valid traffic_model.json");
+        let rainfall_mlp: MlpModel =
+            serde_json::from_str(include_str!("../models/rainfall_mlp.json"))
+                .expect("valid rainfall_mlp.json");
+        let flood_mlp: MlpModel =
+            serde_json::from_str(include_str!("../models/flood_mlp.json"))
+                .expect("valid flood_mlp.json");
+        let traffic_mlp: MlpModel =
+            serde_json::from_str(include_str!("../models/traffic_mlp.json"))
+                .expect("valid traffic_mlp.json");
         let pp_data: PhnomPenhData =
             serde_json::from_str(include_str!("../models/phnom_penh_data.json"))
                 .expect("valid phnom_penh_data.json");
@@ -143,7 +161,9 @@ impl AppState {
         Self {
             cfg,
             rainfall_model: Arc::new(rainfall_model),
-            traffic_model: Arc::new(traffic_model),
+            rainfall_mlp: Arc::new(rainfall_mlp),
+            flood_mlp: Arc::new(flood_mlp),
+            traffic_mlp: Arc::new(traffic_mlp),
             pp_data: Arc::new(pp_data),
             nodes: Arc::new(graph.nodes),
             adj: Arc::new(adj),
@@ -153,11 +173,22 @@ impl AppState {
         }
     }
 
-    pub fn phnom_penh_hour() -> u64 {
+    /// Current Phnom Penh (UTC+7) fractional hour (0.0..24.0), month (1..12), and weekend flag.
+    pub fn phnom_penh_time() -> (f64, u32, bool) {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
-            .unwrap_or(0);
-        ((secs + 7 * 3600) / 3600) % 24
+            .unwrap_or(0)
+            + 7 * 3600;
+        let hour = ((secs % 86400) as f64) / 3600.0;
+        let days = secs / 86400;
+        let dow = (days + 4) % 7; // 0 = Sun, 6 = Sat
+        let is_weekend = dow == 0 || dow == 6;
+        let approx_month = (((days % 365) * 12) / 365 + 1) as u32;
+        (hour, approx_month.clamp(1, 12), is_weekend)
+    }
+
+    pub fn phnom_penh_hour() -> u64 {
+        Self::phnom_penh_time().0.floor() as u64
     }
 }

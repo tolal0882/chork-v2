@@ -16,7 +16,7 @@ pub async fn spots(State(state): State<AppState>) -> Json<Vec<FloodSpot>> {
         rain.steps_mm_per_hr.first().copied().unwrap_or(0.0),
         rain.steps_mm_per_hr.get(1).copied().unwrap_or(0.0),
         rain.steps_mm_per_hr.get(2).copied().unwrap_or(0.0),
-        rain.model_next_hour_mm_hr.max(rain.steps_mm_per_hr.get(3).copied().unwrap_or(0.0)),
+        rain.steps_mm_per_hr.get(3).copied().unwrap_or(rain.model_next_hour_mm_hr),
     ];
 
     let out = state
@@ -31,7 +31,21 @@ pub async fn spots(State(state): State<AppState>) -> Json<Vec<FloodSpot>> {
             lng: s.lng,
             depths_cm: rain_steps
                 .iter()
-                .map(|&r| predict_depth_cm(s.elevation_m, s.wetland_dist_m, r, s.basin_factor))
+                .enumerate()
+                .map(|(idx, &r)| {
+                    let rain_3h = r * (1.2 + 0.35 * (idx as f64));
+                    predict_depth_cm(
+                        &state,
+                        s.elevation_m,
+                        s.local_dep_m,
+                        s.wetland_dist_m,
+                        s.waterway_dist_km,
+                        s.flood2013_dist_km,
+                        r,
+                        rain_3h,
+                        s.basin_factor,
+                    )
+                })
                 .collect(),
             elevation_m: s.elevation_m,
             wetland_dist_m: s.wetland_dist_m,
