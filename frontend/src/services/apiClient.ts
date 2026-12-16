@@ -50,7 +50,7 @@ export interface RemoteTrafficSegment {
 }
 
 export interface RemoteRouteOption {
-  kind: 'dry' | 'fast';
+  kind: 'dry' | 'fast' | 'alt';
   eta_min: number;
   distance_km: number;
   max_water_cm: number;

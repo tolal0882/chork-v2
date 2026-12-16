@@ -144,7 +144,8 @@ pub async fn refresh_rain_nowcast(state: &AppState) -> RainNowcast {
                     om_steps[0],
                     ((0.6 * om_steps[1] + 0.4 * adj(mlp_preds[0])) * 100.0).round() / 100.0,
                     ((0.5 * om_steps[2] + 0.5 * adj(mlp_preds[1])) * 100.0).round() / 100.0,
-                    ((0.4 * om_steps[3] + 0.6 * adj(mlp_preds[2])) * 100.0).round() / 100.0,
+                    ((0.45 * om_steps[3] + 0.55 * adj((mlp_preds[1] + mlp_preds[2]) * 0.5)) * 100.0).round() / 100.0,
+                    ((0.35 * om_steps[3] + 0.65 * adj(mlp_preds[2])) * 100.0).round() / 100.0,
                 ];
                 RainNowcast {
                     mm_per_hr: steps[0],
@@ -175,7 +176,7 @@ fn fallback_nowcast(state: &AppState) -> RainNowcast {
         .unwrap_or(&0.2);
     RainNowcast {
         mm_per_hr: clim,
-        steps_mm_per_hr: vec![clim, clim, clim, clim],
+        steps_mm_per_hr: vec![clim, clim, clim, clim, clim],
         model_next_hour_mm_hr: clim,
         source: "climatology-2015-2026-fallback".to_string(),
     }

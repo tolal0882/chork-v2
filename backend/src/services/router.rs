@@ -206,7 +206,9 @@ fn run_astar(
     vehicle: &str,
     step: usize,
     avoid_flood: bool,
+    kind_label: &str,
     penalized_edges: Option<&HashSet<usize>>,
+    penalty_mult: f64,
 ) -> Option<(RouteOption, Vec<usize>)> {
     let n = state.nodes.len();
     let goal_pt = state.nodes[goal];
@@ -285,7 +287,7 @@ fn run_astar(
             // Penalty-based alternative route diversification
             if let Some(pen) = penalized_edges {
                 if pen.contains(&edge_idx) {
-                    weight *= 1.48;
+                    weight *= penalty_mult;
                 }
             }
 
@@ -357,7 +359,7 @@ fn run_astar(
 
     Some((
         RouteOption {
-            kind: if avoid_flood { "dry" } else { "fast" }.to_string(),
+            kind: kind_label.to_string(),
             eta_min: ((total_sec / 60.0).ceil() as u32).max(1),
             distance_km: ((total_m / 1000.0) * 100.0).round() / 100.0,
             max_water_cm: max_water,
@@ -386,8 +388,20 @@ pub fn plan_routes(
     let mut out = Vec::new();
     let mut penalty_set = HashSet::new();
 
-    if let Some((dry, used)) = run_astar(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, true, None) {
-        // Penalize interior edges of route 1 so route 2 picks a genuinely distinct corridor
+    // Route 1: Best / Driest neural route
+    if let Some((dry, used)) = run_astar(
+        state,
+        start,
+        goal,
+        rain_mm_hr,
+        rain_3h,
+        vehicle,
+        step,
+        true,
+        "dry",
+        None,
+        1.0,
+    ) {
         if used.len() > 6 {
             for &e in &used[2..used.len() - 2] {
                 penalty_set.insert(e);
@@ -396,9 +410,46 @@ pub fn plan_routes(
         out.push(dry);
     }
 
-    let pen = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
-    if let Some((fast, _)) = run_astar(state, start, goal, rain_mm_hr, rain_3h, vehicle, step, false, pen) {
+    // Route 2: Fastest distinct corridor
+    let pen1 = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
+    if let Some((fast, used2)) = run_astar(
+        state,
+        start,
+        goal,
+        rain_mm_hr,
+        rain_3h,
+        vehicle,
+        step,
+        false,
+        "fast",
+        pen1,
+        1.48,
+    ) {
+        if used2.len() > 6 {
+            for &e in &used2[2..used2.len() - 2] {
+                penalty_set.insert(e);
+            }
+        }
         out.push(fast);
     }
+
+    // Route 3: Balanced alternative corridor (penalizing both route 1 & route 2 interior edges)
+    let pen2 = if penalty_set.is_empty() { None } else { Some(&penalty_set) };
+    if let Some((alt, _)) = run_astar(
+        state,
+        start,
+        goal,
+        rain_mm_hr,
+        rain_3h,
+        vehicle,
+        step,
+        true,
+        "alt",
+        pen2,
+        1.62,
+    ) {
+        out.push(alt);
+    }
+
     out
 }

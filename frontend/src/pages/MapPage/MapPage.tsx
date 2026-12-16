@@ -128,6 +128,7 @@ export function MapPage() {
             <DirectionsPanel
               route={state.R}
               selected={state.sel}
+              loading={dash.routeLoading}
               onSelectRoute={commands.selectRoute}
               onSelectStep={(step) => commands.selectStep(step, false)}
               onStart={() => commands.startNavigation()}

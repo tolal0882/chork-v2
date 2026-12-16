@@ -34,6 +34,7 @@ export type Action =
   | { type: 'setDrawer'; open: boolean }
   | { type: 'openPlace'; ref: Ref; wide: boolean }
   | { type: 'openDirections'; ref: Ref; route: RouteModel; wide: boolean }
+  | { type: 'updateRoute'; route: RouteModel }
   | { type: 'startNavigation' }
   | { type: 'exitNavigation'; wide: boolean }
   | { type: 'back'; wide: boolean }
@@ -91,6 +92,8 @@ function apply(state: AppState, action: Action): AppState {
         showLay: false,
         drawerOpen: openDrawerIfWide(state, action.wide),
       };
+    case 'updateRoute':
+      return state.view === 'dir' ? { ...state, R: action.route } : state;
     case 'startNavigation':
       return { ...state, view: 'nav', follow: true };
     case 'exitNavigation':

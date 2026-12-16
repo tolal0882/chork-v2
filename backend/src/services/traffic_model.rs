@@ -57,11 +57,12 @@ pub fn predict_traffic(
     let step_hours = match step {
         1 => 0.25,
         2 => 0.50,
-        3 => 1.00,
+        3 => 0.75,
+        4 => 1.00,
         _ => 0.0,
     };
     let hour = (base_hour + step_hours) % 24.0;
-    let step_norm = (step as f64) / 3.0;
+    let step_norm = ((step as f64) / 4.0).min(1.0);
 
     let out = state.traffic_mlp.predict(&[
         (2.0 * PI * hour / 24.0).sin(),

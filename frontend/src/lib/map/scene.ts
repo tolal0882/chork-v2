@@ -112,21 +112,23 @@ export function createScene(env: SceneEnv) {
 
     if (routesOn && route) {
       if (view === 'dir') {
-        (['dry', 'fast'] as RouteKind[]).forEach((kind) => {
+        (['dry', 'fast', 'alt'] as RouteKind[]).forEach((kind, idx) => {
+          const pts = route[kind];
+          if (!pts || pts.length < 2) return;
           const water = routeService.maxWater(route, kind, step);
-          const congs = kind === 'dry' ? route.congD : route.congF;
+          const congs = kind === 'dry' ? route.congD : kind === 'fast' ? route.congF : route.congA;
           const fallbackTone = kind === 'dry' ? brand : water >= 25 ? colors.avoid : water >= 10 ? colors.watch : alt;
           const tone = routeTrafficTone(congs, fallbackTone);
           const minutes = routeService.eta(route, kind, step, state.mode);
-          const label = kind === 'dry' ? copy.best : copy.fastest;
+          const label = kind === 'dry' ? copy.best : kind === 'fast' ? copy.fastest : copy.altRoute;
           markers.add(
-            routeMidpoint(route[kind]),
+            routeMidpoint(pts),
             `<button class="route-bub${kind === sel ? ' on' : ''}" style="--c:${tone}" aria-pressed="${kind === sel}" aria-label="${label}, ${minutes} ${copy.min}"><b>${minutes} ${copy.min}</b><small>${copy[levelOf(water)]}</small></button>`,
-            { click: () => env.callbacks.selectRoute(kind), title: label, offset: [0, -12], z: 520 },
+            { click: () => env.callbacks.selectRoute(kind), title: label, offset: [0, -12 - idx * 4], z: kind === sel ? 560 : 520 + idx },
           );
         });
       }
-      const selCongs = sel === 'dry' ? route.congD : route.congF;
+      const selCongs = sel === 'dry' ? route.congD : sel === 'fast' ? route.congF : route.congA;
       const destTone = routeTrafficTone(selCongs, '#EA4335');
       const destination = cur ? env.resolve(cur).p : route[sel][route[sel].length - 1];
       markers.add(destination, `<span class="dest-pin" style="--c:${destTone}">${iconSvg('flag')}</span>`, {

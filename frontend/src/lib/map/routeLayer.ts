@@ -8,7 +8,11 @@ const lineLayer = (id: string, role: string): LayerSpecification => ({
   source: 'chrok-routes',
   filter: ['==', ['get', 'role'], role],
   layout: { 'line-cap': 'round', 'line-join': 'round' },
-  paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'] },
+  paint: {
+    'line-color': ['get', 'color'],
+    'line-width': ['get', 'width'],
+    'line-opacity': ['get', 'opacity'],
+  },
 });
 
 export function congestionToColor(c: number): string {
@@ -26,8 +30,17 @@ export function routeTrafficTone(congestions: number[] | undefined, fallback: st
 
 export function ensureRouteLayers(map: MapLibreMap): void {
   if (!map.getSource('chrok-routes')) map.addSource('chrok-routes', { type: 'geojson', data: emptyFeatureCollection() });
-  if (!map.getLayer('chrok-route-halo')) map.addLayer(lineLayer('chrok-route-halo', 'halo'));
-  if (!map.getLayer('chrok-route-line')) map.addLayer(lineLayer('chrok-route-line', 'line'));
+  if (!map.getLayer('chrok-route-halo')) {
+    map.addLayer(lineLayer('chrok-route-halo', 'halo'));
+    map.setPaintProperty('chrok-route-halo', 'line-opacity-transition', { duration: 320, delay: 0 });
+    map.setPaintProperty('chrok-route-halo', 'line-width-transition', { duration: 320, delay: 0 });
+  }
+  if (!map.getLayer('chrok-route-line')) {
+    map.addLayer(lineLayer('chrok-route-line', 'line'));
+    map.setPaintProperty('chrok-route-line', 'line-opacity-transition', { duration: 320, delay: 0 });
+    map.setPaintProperty('chrok-route-line', 'line-width-transition', { duration: 320, delay: 0 });
+    map.setPaintProperty('chrok-route-line', 'line-color-transition', { duration: 320, delay: 0 });
+  }
 }
 
 interface RouteUpdate {
@@ -47,19 +60,23 @@ export function updateRoutes(map: MapLibreMap, { routesOn, route, view, selected
 
   const features: GeoJSON.Feature[] = [];
   if (routesOn && route) {
-    const kinds: RouteKind[] = view === 'dir' ? [selected === 'dry' ? 'fast' : 'dry', selected] : [selected];
+    const allKinds: RouteKind[] = ['dry', 'fast', 'alt'];
+    const kinds: RouteKind[] =
+      view === 'dir' ? [...allKinds.filter((k) => k !== selected), selected] : [selected];
     kinds.forEach((kind) => {
+      const pts = route[kind];
+      if (!pts || pts.length < 2) return;
       const active = kind === selected;
       const tone = active ? colors.brand : colors.alt;
-      const coordinates = route[kind].map(([lat, lng]) => [lng, lat]);
+      const coordinates = pts.map(([lat, lng]) => [lng, lat]);
       features.push({
         type: 'Feature',
-        properties: { role: 'halo', color: colors.halo, width: active ? 11.5 : 8.5, opacity: 0.95 },
+        properties: { role: 'halo', color: colors.halo, width: active ? 11.5 : 8.0, opacity: active ? 0.95 : 0.72 },
         geometry: { type: 'LineString', coordinates },
       });
       features.push({
         type: 'Feature',
-        properties: { role: 'line', color: tone, width: active ? 6.5 : 4.5, opacity: active ? 1 : 0.78 },
+        properties: { role: 'line', color: tone, width: active ? 6.5 : 4.2, opacity: active ? 1 : 0.68 },
         geometry: { type: 'LineString', coordinates },
       });
     });

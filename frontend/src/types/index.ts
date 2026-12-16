@@ -3,7 +3,7 @@ export type LatLng = [number, number];
 
 export type Lang = 'en' | 'km';
 export type View = 'explore' | 'search' | 'place' | 'dir' | 'nav';
-export type RouteKind = 'fast' | 'dry';
+export type RouteKind = 'fast' | 'dry' | 'alt';
 export type LayerName = 'flood' | 'radar' | 'places' | 'shelters' | 'b3d' | 'traffic';
 export type ShelterType = 'M' | 'P' | 'K';
 
@@ -43,15 +43,26 @@ export interface RouteSet {
   dry: LatLng[];
 }
 
-/** The two candidate routes for a trip, scored against the flood forecast. */
+/** The three candidate routes for a trip, scored against the flood forecast. */
 export interface RouteModel extends RouteSet {
+  alt: LatLng[];
   fk: number;
   dk: number;
+  ak: number;
   hitF: number[];
   hitD: number[];
-  /** Live per-segment traffic congestion (0..1) from the neural model for linear route gradients. */
+  hitA: number[];
+  /** Live per-segment traffic congestion (0..1) from the neural model. */
   congD?: number[];
   congF?: number[];
+  congA?: number[];
+  /** Live neural model ETAs (minutes) and max water depth (cm). */
+  etaD?: number;
+  etaF?: number;
+  etaA?: number;
+  waterD?: number;
+  waterF?: number;
+  waterA?: number;
 }
 
 export interface PathData {

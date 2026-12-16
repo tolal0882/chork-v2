@@ -93,11 +93,11 @@ const VEHICLE_ROADS: FilterSpecification = [
   ['match', ['get', 'class'], ROAD_CLASSES, true, false],
 ];
 
-const STEP_BOOST = [0, 0.07, 0.15, 0.24];
+const STEP_BOOST = [0, 0.06, 0.12, 0.18, 0.25];
 
 /** Estimated vehicle load in the 0–1 range. */
 function loadExpression(stepValue: number): ExpressionSpecification {
-  const step = Math.max(0, Math.min(3, Math.round(stepValue || 0)));
+  const step = Math.max(0, Math.min(4, Math.round(stepValue || 0)));
   return [
     'min',
     1,

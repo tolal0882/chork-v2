@@ -2,7 +2,7 @@ export const en = {search:'Search Phnom Penh',whereTo:'Where to?',chooseDestinat
   rainSoon:'Heavy rain in 18 min',rainNow:(t: number)=>`Raining · forecast for +${t*15} min`,rainSub:'Storm cell moving east from Sen Sok',
   leave:'Leave',now:'Now',alerts:'Flood alerts near you',shelters:'Covered shelters nearby',
   dir:'Directions',start:'Start',save:'Save',saved:'Saved',share:'Share',copied:'Name copied',alertMe:'Alert me',alertOn:'Alert on',
-  yourLoc:'Your location',best:'Best route · Plov Chrok',avoids:(n: number)=>n?`Avoids ${n} flooded street${n==1?'':'s'}`:'Stays on high ground',fastest:'Fastest',fastSub:(n: number)=>n?`Crosses ${n} flood zone${n==1?'':'s'}`:'No flooding expected',
+  yourLoc:'Your location',best:'Best route · Plov Chrok',avoids:(n: number)=>n?`Avoids ${n} flooded street${n==1?'':'s'}`:'Stays on high ground',fastest:'Fastest',fastSub:(n: number)=>n?`Crosses ${n} flood zone${n==1?'':'s'}`:'No flooding expected',altRoute:'Alternative · Balanced',altSub:'Alternate corridor',calculating:'Predicting 3 optimal routes…',
   min:'min',water:'Max water',safe:'Dry',watch:'Watch',avoid:'Flooded',recents:'Recent',results:'Results',none:'No places match',
   layers:'Map layers',lFlood:'Flood risk',lRadar:'Rain radar',lPlaces:'Landmarks',lShelters:'Shelters',l3d:'3D buildings',lTraffic:'Predicted traffic',lTrafficSub:'Road demand + storm forecast',recenter:'Re-center',north:'Reset north and 3D tilt',exit:'Exit',arr:'arrival',then:'Then',collapse:'Collapse panel',expand:'Expand panel',
   themeToLight:'Switch to light mode',themeToDark:'Switch to dark mode',mapTheme:'Map theme',

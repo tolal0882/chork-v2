@@ -19,7 +19,7 @@ pub struct TrafficParams {
 }
 
 pub async fn segments(State(state): State<AppState>, Query(params): Query<TrafficParams>) -> Json<Vec<TrafficSegmentOut>> {
-    let step = params.step.unwrap_or(0).min(3);
+    let step = params.step.unwrap_or(0).min(4);
     let rain = get_rain_nowcast(&state).await;
     let rain_mm = rain.steps_mm_per_hr.get(step).copied().unwrap_or(rain.mm_per_hr);
     let rain_3h = rain_mm * (1.2 + 0.35 * (step as f64));

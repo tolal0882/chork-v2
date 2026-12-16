@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub async fn plan(State(state): State<AppState>, Json(payload): Json<RouteRequest>) -> Json<Vec<RouteOption>> {
-    let step = payload.step.min(3);
+    let step = payload.step.min(4);
     let rain = get_rain_nowcast(&state).await;
     let rain_mm = rain.steps_mm_per_hr.get(step).copied().unwrap_or(rain.mm_per_hr);
     let rain_3h = rain_mm * (1.2 + 0.35 * (step as f64));

@@ -45,7 +45,8 @@ pub async fn spots(State(state): State<AppState>) -> Json<Vec<FloodSpot>> {
         rain.steps_mm_per_hr.first().copied().unwrap_or(0.0),
         rain.steps_mm_per_hr.get(1).copied().unwrap_or(0.0),
         rain.steps_mm_per_hr.get(2).copied().unwrap_or(0.0),
-        rain.steps_mm_per_hr.get(3).copied().unwrap_or(rain.model_next_hour_mm_hr),
+        rain.steps_mm_per_hr.get(3).copied().unwrap_or(0.0),
+        rain.steps_mm_per_hr.get(4).copied().unwrap_or(rain.model_next_hour_mm_hr),
     ];
 
     let out = state
@@ -86,7 +87,7 @@ pub async fn spots(State(state): State<AppState>) -> Json<Vec<FloodSpot>> {
 
 /// Predict and rank which Phnom Penh locations will be most impacted by rainfall.
 pub async fn impact(State(state): State<AppState>, Query(params): Query<ImpactParams>) -> Json<Vec<FloodImpactZoneOut>> {
-    let step = params.step.unwrap_or(0).min(3);
+    let step = params.step.unwrap_or(0).min(4);
     let rain = get_rain_nowcast(&state).await;
     let rain_now = params
         .rain_mm
