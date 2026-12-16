@@ -43,6 +43,13 @@ body {
   height: 100%;
 }
 
+.m-bg-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .m-bg-map {
   display: block;
   width: 100%;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import mobileCss from './mobileLogin.css?inline';
+import { LoginMapBg } from './LoginMapBg';
 import { authService } from '../../../services/authService';
 import { useDelayedSubmit } from '../useForm';
 import { emailOK, MESSAGES, phoneOK } from '../validation';
@@ -60,6 +61,7 @@ export function MobileLogin() {
           <source media="(min-width: 768px), (orientation: landscape)" srcSet={`${BASE}login-map-wide.svg`} />
           <img className="m-bg-map" src={`${BASE}login-map.svg`} alt="" />
         </picture>
+        <LoginMapBg />
         <div className="m-bg-tint" />
         <div className="m-pill warn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7a3c06" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
