@@ -33,7 +33,7 @@ export interface MapEnv {
     openPlace: (ref: Ref) => void;
     selectRoute: (kind: RouteKind) => void;
     userPanned: () => void;
-    mapClicked: () => void;
+    mapClicked: (latLng?: LatLng) => void;
   };
 }
 
@@ -178,7 +178,11 @@ export function createMapController(env: MapEnv) {
       const state = env.getState();
       if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
     });
-    instance.on('click', () => env.callbacks.mapClicked());
+    instance.on('click', (event) => {
+      const targetEl = event.originalEvent?.target as HTMLElement | null;
+      if (targetEl && targetEl.closest('.maplibregl-marker')) return;
+      env.callbacks.mapClicked([event.lngLat.lat, event.lngLat.lng]);
+    });
     instance.on('rotate', updateCompass);
     instance.on('pitch', updateCompass);
     resizeObserver = new ResizeObserver(() => map?.resize());

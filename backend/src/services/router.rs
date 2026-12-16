@@ -103,6 +103,35 @@ fn turn_penalty_sec(prev_bearing: f64, next_bearing: f64, vehicle: &str) -> f64 
     }
 }
 
+fn hw_features(hw: &str) -> (f64, f64) {
+    match hw {
+        "motorway" => (1.00, 0.0),
+        "trunk" => (0.92, 0.0),
+        "primary" => (0.82, 0.0),
+        "secondary" => (0.68, 0.0),
+        "tertiary" => (0.55, 0.15),
+        "unclassified" => (0.42, 0.50),
+        "residential" => (0.38, 0.55),
+        "living_street" => (0.28, 0.85),
+        "service" => (0.25, 0.90),
+        "track" => (0.20, 0.95),
+        "footway" | "pedestrian" => (0.15, 1.00),
+        "path" => (0.12, 1.00),
+        _ => (0.38, 0.50),
+    }
+}
+
+fn vehicle_size(vehicle: &str) -> f64 {
+    match vehicle {
+        "walk" => 0.00,
+        "moto" => 0.25,
+        "tuk" => 0.50,
+        "car" => 0.75,
+        "truck" => 1.00,
+        _ => 0.25,
+    }
+}
+
 fn vehicle_road_factor(vehicle: &str, hw: &str) -> Option<f64> {
     match vehicle {
         "walk" => match hw {
@@ -207,22 +236,34 @@ fn run_astar(
 
         for &(next, edge_idx) in &state.adj[node] {
             let edge = &state.edges[edge_idx];
-            let Some(road_factor) = vehicle_road_factor(vehicle, &edge.hw) else {
+            if vehicle_road_factor(vehicle, &edge.hw).is_none() {
                 continue;
-            };
+            }
             let flood_cm = predict_depth_cm(state, edge.elev_m, edge.dep_m, 1500.0, 1.2, 1.8, rain_mm_hr, rain_3h, 1.0);
-            let (_cong, speed_ratio) =
+            let (cong, _speed_ratio) =
                 predict_traffic(state, &edge.hw, edge.cbd_km, edge.moto_share, rain_mm_hr, flood_cm, step);
 
-            let base_kmh = if vehicle == "walk" {
-                5.0
-            } else if vehicle == "truck" {
-                edge.speed_kmh.min(40.0)
-            } else {
-                edge.speed_kmh
-            };
-            let eff_speed_mps = (base_kmh * speed_ratio).max(4.5) / 3.6;
-            let mut weight = (edge.len_m / eff_speed_mps) * road_factor;
+            // Model 5 (route_cost_mlp_v1): learned per-edge traversal cost across all 56,490 Phnom Penh roads
+            let (hw_rank, is_narrow) = hw_features(&edge.hw);
+            let pred_log = state
+                .route_cost_mlp
+                .predict(&[
+                    hw_rank,
+                    is_narrow,
+                    edge.elev_m,
+                    edge.dep_m,
+                    edge.cbd_km,
+                    edge.speed_kmh,
+                    cong,
+                    flood_cm as f64,
+                    vehicle_size(vehicle),
+                    if avoid_flood { 1.0 } else { 0.0 },
+                ])
+                .first()
+                .copied()
+                .unwrap_or(2.8);
+            let sec_per_100m = pred_log.exp_m1().clamp(4.0, 600.0);
+            let mut weight = (edge.len_m / 100.0) * sec_per_100m;
 
             // Turn & road-hierarchy switch penalties
             if let Some((prev_b, prev_hw)) = incoming {
@@ -238,9 +279,7 @@ fn run_astar(
             }
 
             if avoid_flood && flood_cm >= clearance {
-                weight *= 30.0;
-            } else if avoid_flood && flood_cm > 0 {
-                weight *= 1.0 + (flood_cm as f64) * 0.25;
+                weight *= 4.0;
             }
 
             // Penalty-based alternative route diversification

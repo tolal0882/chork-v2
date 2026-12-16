@@ -8,7 +8,7 @@ import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
 import { fetchFloodSpots, planLiveRoute } from '../../services/apiClient';
-import { HOME, ROUTES, places, resolveRecord, spots } from '../../services/floodData';
+import { HOME, ROUTES, places, resolveRecord, setCustomPin, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
@@ -92,9 +92,18 @@ export function useDashboard() {
         openPlace: (ref) => commandsRef.current.openPlace(ref),
         selectRoute: (kind) => commandsRef.current.selectRoute(kind),
         userPanned: () => dispatch({ type: 'setFollow', follow: false }),
-        mapClicked: () => {
-          if (stateRef.current.showLay) dispatch({ type: 'closeLayerPanel' });
-          if (stateRef.current.view === 'search') commandsRef.current.back();
+        mapClicked: (latLng) => {
+          if (stateRef.current.showLay) {
+            dispatch({ type: 'closeLayerPanel' });
+            return;
+          }
+          if (stateRef.current.view === 'search') {
+            commandsRef.current.back();
+            return;
+          }
+          if (stateRef.current.view === 'nav' || !latLng) return;
+          const pinRef = setCustomPin(latLng);
+          commandsRef.current.openDirections(pinRef);
         },
       },
     });

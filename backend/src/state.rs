@@ -127,6 +127,7 @@ pub struct AppState {
     pub flood_mlp: Arc<MlpModel>,
     pub traffic_mlp: Arc<MlpModel>,
     pub impact_mlp: Arc<MlpModel>,
+    pub route_cost_mlp: Arc<MlpModel>,
     pub impact_zones: Arc<Vec<ImpactZoneSeed>>,
     pub pp_data: Arc<PhnomPenhData>,
     pub nodes: Arc<Vec<[f64; 3]>>,
@@ -153,6 +154,9 @@ impl AppState {
         let impact_mlp: MlpModel =
             serde_json::from_str(include_str!("../models/impact_mlp.json"))
                 .expect("valid impact_mlp.json");
+        let route_cost_mlp: MlpModel =
+            serde_json::from_str(include_str!("../models/route_cost_mlp.json"))
+                .expect("valid route_cost_mlp.json");
         let impact_zones: Vec<ImpactZoneSeed> =
             serde_json::from_str(include_str!("../models/phnom_penh_impact_zones.json"))
                 .expect("valid phnom_penh_impact_zones.json");
@@ -190,6 +194,7 @@ impl AppState {
             flood_mlp: Arc::new(flood_mlp),
             traffic_mlp: Arc::new(traffic_mlp),
             impact_mlp: Arc::new(impact_mlp),
+            route_cost_mlp: Arc::new(route_cost_mlp),
             impact_zones: Arc::new(impact_zones),
             pp_data: Arc::new(pp_data),
             nodes: Arc::new(graph.nodes),
