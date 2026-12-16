@@ -37,16 +37,18 @@ body {
   pointer-events: none;
 }
 
-.m-bg-live,
-.m-bg-live .maplibregl-map {
-  position: absolute;
-  inset: 0;
+.m-bg-pic {
+  display: block;
   width: 100%;
   height: 100%;
 }
 
-.m-bg-live .maplibregl-ctrl-attrib {
-  display: none !important;
+.m-bg-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 
 .m-bg-tint {
