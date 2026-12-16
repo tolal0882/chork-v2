@@ -5,9 +5,19 @@ import { useDelayedSubmit } from '../useForm';
 import { emailOK, MESSAGES, phoneOK } from '../validation';
 
 const BASE = import.meta.env.BASE_URL;
-const icon = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
+const icon = {
+  width: 20,
+  height: 20,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+} as const;
 
-/** Phone layout of the sign-in screen (from the "Phone log in" design mockup). */
+/** Phone layout of the sign-in screen (from the "Phone log in" liquid-glass design mockup). */
 export function MobileLogin() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -45,44 +55,113 @@ export function MobileLogin() {
   return (
     <>
       <style>{mobileCss}</style>
+      <div className="m-bg" aria-hidden="true">
+        <img className="m-bg-map" src={`${BASE}login-map.svg`} alt="" />
+        <div className="m-bg-tint" />
+        <div className="m-pill warn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7a3c06" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3 2 20h20z" />
+            <path d="M12 10v4M12 17v.5" />
+          </svg>
+          <span>26 cm</span>
+        </div>
+        <div className="m-pill safe">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m4 12 5 5L20 6" />
+          </svg>
+          <span>7 cm</span>
+        </div>
+        <div className="m-orb blue" />
+        <div className="m-orb teal" />
+      </div>
+
       <main className="m-login" id="authMain">
-        <div className="m-map">
-          <img src={`${BASE}login-map.svg`} alt="Map of the route with streets coloured by flood depth" />
-        </div>
-        <div className="m-brand">
-          <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={115} height={57} />
-          <p>See flooded streets before you ride.</p>
-        </div>
-        <form className="m-form" onSubmit={submit} noValidate>
-          <h1>Log in</h1>
-          <label className="m-field">
-            <span className="m-label">Email or phone</span>
-            <span className={`m-input${errors.identifier ? ' bad' : ''}`}>
-              <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
-              <input type="text" inputMode="email" autoComplete="username" placeholder="you@example.com" aria-label="Email or phone" aria-invalid={Boolean(errors.identifier)} value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
-            </span>
-            {errors.identifier && <span className="m-err">{errors.identifier}</span>}
-          </label>
-          <label className="m-field">
-            <span className="m-label">Password</span>
-            <span className={`m-input${errors.password ? ' bad' : ''}`}>
-              <svg {...icon}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-              <input type={shown ? 'text' : 'password'} autoComplete="current-password" placeholder="Your password" aria-label="Password" aria-invalid={Boolean(errors.password)} value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button className="m-eye" type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}>
+        <section className="m-card" aria-labelledby="mobileLoginTitle">
+          <div className="m-brand">
+            <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
+            <p>See flooded streets before you ride.</p>
+          </div>
+          <div className="m-card-sep" aria-hidden="true" />
+          <form className="m-form" onSubmit={submit} noValidate>
+            <div className="m-head">
+              <h1 id="mobileLoginTitle">Log in</h1>
+              <p>Welcome back. Check your route before you ride.</p>
+            </div>
+            <label className="m-field">
+              <span className="m-label">Email or phone</span>
+              <span className={`m-input${errors.identifier ? ' bad' : ''}`}>
                 <svg {...icon}>
-                  {shown ? <path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.3-1" /> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
                 </svg>
-              </button>
-            </span>
-            {errors.password && <span className="m-err">{errors.password}</span>}
-          </label>
-          <div className="m-forgot"><a href="#forgot">Forgot password?</a></div>
-          <button className="m-primary" type="submit" disabled={loading}>{loading ? 'Logging in…' : 'Log in'}</button>
-          {status && <p className="m-status" role="status">{status}</p>}
-          <div className="m-or"><span />or<span /></div>
-          <button className="m-guest" type="button" onClick={guest}>Continue as guest</button>
-        </form>
-        <div className="m-new">New to CHROK? <a href="#register">Create account</a></div>
+                <input
+                  type="text"
+                  inputMode="email"
+                  autoComplete="username"
+                  placeholder="you@example.com"
+                  aria-label="Email or phone"
+                  aria-invalid={Boolean(errors.identifier)}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                />
+              </span>
+              {errors.identifier && <span className="m-err">{errors.identifier}</span>}
+            </label>
+            <label className="m-field">
+              <span className="m-label">Password</span>
+              <span className={`m-input${errors.password ? ' bad' : ''}`}>
+                <svg {...icon}>
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                </svg>
+                <input
+                  type={shown ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Your password"
+                  aria-label="Password"
+                  aria-invalid={Boolean(errors.password)}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button className="m-eye" type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}>
+                  <svg {...icon}>
+                    {shown ? (
+                      <path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.3-1" />
+                    ) : (
+                      <>
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </span>
+              {errors.password && <span className="m-err">{errors.password}</span>}
+            </label>
+            <div className="m-forgot">
+              <a href="#forgot">Forgot password?</a>
+            </div>
+            <button className="m-primary" type="submit" disabled={loading}>
+              {loading ? 'Logging in…' : 'Log in'}
+            </button>
+            {status && (
+              <p className="m-status" role="status">
+                {status}
+              </p>
+            )}
+            <div className="m-or">
+              <span />
+              or
+              <span />
+            </div>
+            <button className="m-guest" type="button" onClick={guest}>
+              Continue as guest
+            </button>
+            <div className="m-new">
+              New to CHROK? <a href="#register">Create account</a>
+            </div>
+          </form>
+        </section>
       </main>
     </>
   );
