@@ -57,25 +57,8 @@ export function MobileLogin() {
     <>
       <style>{mobileCss}</style>
       <div className="m-bg" aria-hidden="true">
-        <picture className="m-bg-pic">
-          <source media="(min-width: 768px), (orientation: landscape)" srcSet={`${BASE}login-map-wide.svg`} />
-          <img className="m-bg-map" src={`${BASE}login-map.svg`} alt="" />
-        </picture>
         <LoginMapBg />
         <div className="m-bg-tint" />
-        <div className="m-pill warn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7a3c06" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3 2 20h20z" />
-            <path d="M12 10v4M12 17v.5" />
-          </svg>
-          <span>26 cm</span>
-        </div>
-        <div className="m-pill safe">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m4 12 5 5L20 6" />
-          </svg>
-          <span>7 cm</span>
-        </div>
         <div className="m-orb blue" />
         <div className="m-orb teal" />
       </div>
