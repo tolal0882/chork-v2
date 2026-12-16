@@ -17,10 +17,8 @@ const LAYER_ROWS: [LayerName, IconName, 'lFlood' | 'lShelters' | 'lPlaces' | 'l3
 interface MapControlsProps {
   state: AppState;
   wide: boolean;
-  isDark: boolean;
   hideFabs: boolean;
   mapFailed: boolean;
-  onToggleTheme: () => void;
   onToggleLayerPanel: () => void;
   onToggleLayer: (name: LayerName) => void;
   onResetCompass: () => void;
@@ -30,7 +28,7 @@ interface MapControlsProps {
 
 /** Right-hand buttons, the layers popover, and the map attribution. */
 export function MapControls(props: MapControlsProps) {
-  const { state, wide, isDark } = props;
+  const { state, wide } = props;
   const { copy } = useView();
   const { view } = state;
   const searching = view === 'search';
@@ -40,14 +38,10 @@ export function MapControls(props: MapControlsProps) {
   const fabTop = view === 'dir' ? 214 : view === 'place' ? 76 : 128;
   const fabStyle: CSSProperties | undefined = wide ? undefined : { top: `${fabTop}px` };
   const layersStyle: CSSProperties | undefined = wide ? undefined : { top: `${innerHeight <= 720 ? fabTop + 58 : fabTop}px` };
-  const themeLabel = isDark ? copy.themeToLight : copy.themeToDark;
 
   return (
     <>
       <div className="fab-r high" id="fabTop" hidden={searching} style={fabStyle}>
-        <button className="rb glass" id="themeBtn" aria-label={themeLabel} aria-pressed={isDark} title={themeLabel} onClick={props.onToggleTheme}>
-          <Icon name={isDark ? 'sun' : 'moon'} />
-        </button>
         <button className="rb glass" id="layBtn" aria-label="Map layers" hidden={navigating} onClick={props.onToggleLayerPanel}>
           <Icon name="layers" />
         </button>

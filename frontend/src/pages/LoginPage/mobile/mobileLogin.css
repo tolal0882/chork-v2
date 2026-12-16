@@ -584,6 +584,24 @@ body {
 .m-card-auth {
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
+  gap: 14px;
+}
+.m-card-auth .m-brand img { width: 82px; height: auto; }
+@media (max-height: 599px) and (orientation: landscape) {
+  .m-card-auth {
+    width: min(480px, 100%);
+    margin-inline: auto;
+  }
+  .m-card-auth .m-brand,
+  .m-card-auth .m-brand-sep { display: flex; }
+}
+@media (min-width: 768px) and (min-height: 600px) {
+  .m-card-auth {
+    width: min(460px, 100%);
+    max-width: 460px;
+    padding: 28px 26px;
+    max-height: calc(100dvh - 48px);
+  }
 }
 .m-card-auth .screen-head { margin-bottom: 12px; }
 .m-card-auth .screen-head.compact { margin-bottom: 10px; }

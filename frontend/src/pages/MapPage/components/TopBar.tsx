@@ -14,10 +14,12 @@ interface TopBarProps {
   searchRef: RefObject<HTMLInputElement | null>;
   profileButtonRef: RefObject<HTMLButtonElement | null>;
   accountOpen: boolean;
+  isDark: boolean;
   onBack: () => void;
   onSearchFocus: () => void;
   onQueryChange: (query: string) => void;
   onToggleLanguage: () => void;
+  onToggleTheme: () => void;
   onToggleAccount: () => void;
   onCloseAccount: () => void;
   onLogout: () => void;
@@ -141,6 +143,17 @@ export function TopBar(props: TopBarProps) {
             <small id="profileStatus">{copy.demoSession}</small>
           </span>
         </div>
+        <button
+          type="button"
+          className="profile-lang"
+          id="themeBtn"
+          role="menuitem"
+          aria-pressed={props.isDark}
+          onClick={props.onToggleTheme}
+        >
+          <Icon name={props.isDark ? 'sun' : 'moon'} />
+          {props.isDark ? copy.themeToLight : copy.themeToDark}
+        </button>
         <button type="button" className="profile-lang" id="lang" role="menuitem" onClick={props.onToggleLanguage}>
           {state.lang === 'en' ? 'ភាសាខ្មែរ (KH)' : 'English (EN)'}
         </button>

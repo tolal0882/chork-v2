@@ -55,10 +55,12 @@ export function MapPage() {
           searchRef={dash.searchRef}
           profileButtonRef={dash.profileButtonRef}
           accountOpen={dash.accountOpen}
+          isDark={dash.theme.isDark}
           onBack={commands.back}
           onSearchFocus={commands.searchFocused}
           onQueryChange={commands.setQuery}
           onToggleLanguage={commands.toggleLanguage}
+          onToggleTheme={commands.toggleTheme}
           onToggleAccount={commands.toggleAccountMenu}
           onCloseAccount={() => commands.closeAccountMenu(false)}
           onLogout={commands.logout}
@@ -77,10 +79,8 @@ export function MapPage() {
         <MapControls
           state={state}
           wide={viewport.wide}
-          isDark={dash.theme.isDark}
           hideFabs={sheet.hideFabs}
           mapFailed={dash.mapFailed}
-          onToggleTheme={commands.toggleTheme}
           onToggleLayerPanel={commands.toggleLayerPanel}
           onToggleLayer={commands.toggleLayer}
           onResetCompass={commands.resetCompass}
