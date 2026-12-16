@@ -579,3 +579,64 @@ body {
     padding: 36px 30px;
   }
 }
+
+/* Light liquid-glass styling for Create Account / Forgot / Verify / Reset screens */
+.m-card-auth {
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.m-card-auth .screen-head { margin-bottom: 12px; }
+.m-card-auth .screen-head.compact { margin-bottom: 10px; }
+.m-card-auth .screen-kicker { display: none; }
+.m-card-auth .screen-head h2 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 700; color: var(--m-ink); }
+.m-card-auth .screen-head p { margin: 6px 0 0; font-size: 15px; line-height: 21px; color: var(--m-muted); }
+.m-card-auth form { display: flex; flex-direction: column; gap: 12px; }
+.m-card-auth .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 460px) { .m-card-auth .field-grid { grid-template-columns: 1fr; } }
+.m-card-auth .phone-wrap { display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
+.m-card-auth .field { position: relative; display: flex; flex-direction: column; gap: 5px; }
+.m-card-auth .field label { position: static; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--m-ink); text-transform: none; letter-spacing: 0; font-family: inherit; pointer-events: auto; }
+.m-card-auth .field-icon { display: none; }
+.m-card-auth .field input,
+.m-card-auth .field select {
+  width: 100%; height: 48px; box-sizing: border-box; padding: 0 12px;
+  background: rgba(255, 255, 255, 0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: inset 0 1px 2px rgba(15, 27, 51, 0.06);
+  border-radius: 12px; font: inherit; font-size: 15px; color: var(--m-ink); outline: 0;
+}
+.m-card-auth .field.password-field input { padding-right: 42px; }
+.m-card-auth .field input:focus,
+.m-card-auth .field select:focus { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(0, 99, 252, 0.18); }
+.m-card-auth .field.invalid input { border-color: #d92d20; }
+.m-card-auth .field-message { font-size: 12px; line-height: 16px; color: #d92d20; min-height: 0; }
+.m-card-auth .field-message:empty { display: none; }
+.m-card-auth .visibility { position: absolute; right: 6px; top: 29px; width: 36px; height: 36px; border: 0; background: transparent; color: var(--m-muted); cursor: pointer; display: grid; place-items: center; }
+.m-card-auth .visibility::before { content: "👁"; font-size: 15px; opacity: .7; }
+.m-card-auth .visibility.on::before { opacity: 1; }
+.m-card-auth .segment { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: #e8edf3; border-radius: 999px; border: 0; }
+.m-card-auth .segment button { height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--m-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.m-card-auth .segment button[aria-selected="true"],
+.m-card-auth .segment button.active { background: var(--m-blue); color: #fff; }
+.m-card-auth .check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--m-muted); cursor: pointer; }
+.m-card-auth .check input { margin-top: 2px; accent-color: var(--m-blue); }
+.m-card-auth .inline-link { border: 0; background: none; padding: 0; color: var(--m-blue); font: inherit; font-weight: 600; cursor: pointer; }
+.m-card-auth .button { width: 100%; height: 48px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.m-card-auth .button.primary { border: 0; background: var(--m-blue); color: #fff; box-shadow: 0 8px 20px rgba(0, 99, 252, 0.35); }
+.m-card-auth .button.primary i { display: none; }
+.m-card-auth .button.google { background: rgba(255, 255, 255, 0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.85); color: var(--m-ink); }
+.m-card-auth .switch-copy { margin: 4px 0 0; text-align: center; font-size: 14px; color: var(--m-muted); }
+.m-card-auth .switch-copy a { font-weight: 700; }
+.m-card-auth .strength { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--m-muted); }
+.m-card-auth .strength > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex: 1; }
+.m-card-auth .strength span { height: 4px; border-radius: 4px; background: #dde4ef; }
+.m-card-auth .strength.weak span:first-child { background: #d92d20; }
+.m-card-auth .strength.medium span:nth-child(-n+2) { background: #d97706; }
+.m-card-auth .strength.strong span { background: #16a34a; }
+.m-card-auth .requirements { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--m-muted); }
+.m-card-auth .requirements li.met { color: #16a34a; font-weight: 600; }
+.m-card-auth .otp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.m-card-auth .otp input { height: 48px; text-align: center; font-size: 18px; font-weight: 700; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.55); color: var(--m-ink); }
+.m-card-auth .status-banner { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 18px; background: rgba(255, 255, 255, 0.72); border: 1px solid #dde4ef; color: var(--m-ink); }
+.m-card-auth .status-banner.error { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+.m-card-auth .status-banner.success { background: #e6f6ec; border-color: #abefc6; color: #14532d; }
+.m-card-auth .status-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-weight: 600; }

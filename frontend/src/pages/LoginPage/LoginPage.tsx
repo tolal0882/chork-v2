@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import authCss from '../../styles/auth.css?inline';
-import { Ambient } from './components/Ambient';
-import { Brand, BrandMark } from './components/Brand';
+import { useEffect, useState } from 'react';
+import mobileCss from './mobile/mobileLogin.css?inline';
 import { GoogleDialog } from './components/GoogleDialog';
+import { MobileLogin } from './mobile/MobileLogin';
 import { ForgotScreen } from './screens/ForgotScreen';
 import { RegisterScreen } from './screens/RegisterScreen';
 import { ResetScreen } from './screens/ResetScreen';
 import { VerifyScreen } from './screens/VerifyScreen';
-import { MobileLogin } from './mobile/MobileLogin';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
 
+const BASE = import.meta.env.BASE_URL;
 const DEFAULT_MASKS = { email: 'yo•••@example.com', phone: '+855 •• ••• 482' };
 
 function maskEmail(email: string): string {
@@ -25,21 +24,19 @@ export function LoginPage() {
   const [recoveryFlow, setRecoveryFlow] = useState(false);
   const [masks, setMasks] = useState(DEFAULT_MASKS);
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
-  const toastId = useRef(0);
-  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.documentElement.lang = 'en';
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
-    meta?.setAttribute('content', screen === 'login' ? '#f3f6fb' : '#071120');
+    meta?.setAttribute('content', '#f3f6fb');
     return () => {
       if (previous) meta?.setAttribute('content', previous);
     };
   }, [screen]);
 
   const notify = (message: string) => {
-    const id = ++toastId.current;
+    const id = Date.now();
     setToasts((current) => [...current, { id, message }]);
     setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4200);
   };
@@ -53,94 +50,61 @@ export function LoginPage() {
     });
   };
 
-  /* A soft light that follows the pointer across the glass card. */
-  const onCardPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!matchMedia('(pointer:fine)').matches || !cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    cardRef.current.style.setProperty('--shine-x', `${((event.clientX - rect.left) / rect.width) * 100}%`);
-    cardRef.current.style.setProperty('--shine-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
-  };
-
   if (screen === 'login') return <MobileLogin />;
 
   return (
     <>
-      <style>{authCss}</style>
-      <a className="skip-link" href="#authMain">
-        Skip to authentication form
-      </a>
-      <Ambient />
+      <style>{mobileCss}</style>
+      <div className="m-bg" aria-hidden="true">
+        <picture className="m-bg-pic">
+          <source media="(min-width: 768px), (orientation: landscape)" srcSet={`${BASE}login-map-wide.svg`} />
+          <img className="m-bg-map" src={`${BASE}login-map.svg`} alt="" />
+        </picture>
+        <div className="m-bg-tint" />
+        <div className="m-pill warn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7a3c06" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3 2 20h20z" />
+            <path d="M12 10v4M12 17v.5" />
+          </svg>
+          <span>26 cm</span>
+        </div>
+        <div className="m-pill safe">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m4 12 5 5L20 6" />
+          </svg>
+          <span>7 cm</span>
+        </div>
+        <div className="m-orb blue" />
+        <div className="m-orb teal" />
+      </div>
 
-      <main className="auth-layout" id="authMain">
-        <section className="story" aria-labelledby="brandTitle">
-          <Brand titleId="brandTitle" />
-          <div className="story-copy">
-            <span className="overline">
-              <i /> Phnom Penh · Intelligence active
-            </span>
-            <h1>
-              Navigate Smarter.
-              <br />
-              <em>Stay Safer.</em>
-            </h1>
-            <p>Predict floods. Avoid gridlock. Find safer routes before the storm reshapes your journey.</p>
+      <main className="m-login" id="authMain">
+        <section className="m-card m-card-auth">
+          <div className="m-brand">
+            <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
           </div>
-          <div className="route-pulse">
-            <div className="route-icon" aria-hidden="true">
-              <span />
-            </div>
-            <div>
-              <small>DRY CORRIDOR</small>
-              <b>Monivong → Norodom</b>
-            </div>
-            <span className="route-status">CLEAR</span>
-          </div>
-          <div className="story-foot">
-            <span>35 road segments monitored</span>
-            <span>•</span>
-            <span>Forecast horizon +60 min</span>
-          </div>
-        </section>
-
-        <section className="auth-zone">
-          <header className="mobile-brand">
-            <a className="brand" href="#login" aria-label="Chrok sign in">
-              <BrandMark height={36} />
-            </a>
-            <span className="secure-pill">
-              <i /> Demo access
-            </span>
-          </header>
-
-          <div className="glass-card" id="authCard" ref={cardRef} onPointerMove={onCardPointerMove}>
-            <div className="glass-shine" aria-hidden="true" />
-            <RegisterScreen
-              active={screen === 'register'}
-              onGoogle={() => setGoogleOpen(true)}
-              onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
-            />
-            <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
-            <VerifyScreen
-              channel="email"
-              active={screen === 'verify-email'}
-              masked={masks.email}
-              recoveryFlow={recoveryFlow}
-              onResend={() => notify('No code was sent — delivery requires backend integration.')}
-            />
-            <VerifyScreen
-              channel="phone"
-              active={screen === 'verify-phone'}
-              masked={masks.phone}
-              recoveryFlow={recoveryFlow}
-              onResend={() => notify('No code was sent — delivery requires backend integration.')}
-            />
-            <ResetScreen active={screen === 'reset'} />
-          </div>
-          <footer className="auth-foot">
-            <span>© 2026 Chrok</span>
-            <span>Encrypted transport</span>
-            <span>Phnom Penh, Cambodia</span>
-          </footer>
+          <div className="m-card-sep" aria-hidden="true" />
+          <RegisterScreen
+            active={screen === 'register'}
+            onGoogle={() => setGoogleOpen(true)}
+            onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
+          />
+          <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
+          <VerifyScreen
+            channel="email"
+            active={screen === 'verify-email'}
+            masked={masks.email}
+            recoveryFlow={recoveryFlow}
+            onResend={() => notify('No code was sent — delivery requires backend integration.')}
+          />
+          <VerifyScreen
+            channel="phone"
+            active={screen === 'verify-phone'}
+            masked={masks.phone}
+            recoveryFlow={recoveryFlow}
+            onResend={() => notify('No code was sent — delivery requires backend integration.')}
+          />
+          <ResetScreen active={screen === 'reset'} />
         </section>
       </main>
 
