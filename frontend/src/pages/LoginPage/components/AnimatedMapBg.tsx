@@ -10,47 +10,56 @@ interface Waypoint {
 // Persistent module-level epoch so the animation NEVER resets across screen or card switches.
 const TOUR_EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0;
 
-const STORY_BEATS = [
+/**
+ * 26-second cinematic story cycle (Tablet & Laptop >= 768px only):
+ *  0.00 - 0.22 (0-5.7s)  : Act 1 — Wide rotating Phnom Penh map overview
+ *  0.22 - 0.30 (5.7-7.8s): Smooth zoom-in into the flooded street scene
+ *  0.30 - 0.72 (7.8-18.7s): Act 2 — Large street-level scene with riders pushing moto + dialogue bubbles + Chrok dry route
+ *  0.72 - 0.80 (18.7-20.8s): Smooth zoom-out back to full map
+ *  0.80 - 1.00 (20.8-26s): Act 3 — Back to full rotating Phnom Penh map (seamless loop)
+ */
+const STORY_CYCLE_MS = 26_000;
+
+const STORY_CAPTIONS = [
   {
-    badge: '26 cm · Flooded',
-    badgeKind: 'warn' as const,
+    badge: 'Phnom Penh · Live Map',
+    kind: 'info' as const,
+    km: 'ផែនទីភ្នំពេញ — តាមដានទឹកលិច និងផ្លូវស្ងួត',
+    en: 'Phnom Penh live map — scanning flooded streets.',
+  },
+  {
+    badge: '26 cm · Flooded Street',
+    kind: 'warn' as const,
     km: 'ភ្លៀងខ្លាំង ផ្លូវលិចទឹក — ជួយរុញម៉ូតូគ្នាកាត់ទឹក',
-    en: 'Heavy rain floods the street — riders step in to push a stalled moto.',
+    en: 'Heavy rain floods the street — a stranger helps push a stalled moto.',
   },
   {
-    badge: 'AI · Dry Bypass',
-    badgeKind: 'info' as const,
-    km: 'Chrok ព្យាករណ៍ផ្លូវលិចទឹក និងរកផ្លូវស្ងួតជូនអ្នក',
-    en: 'Chrok predicts the flood ahead and lights up a dry bypass route.',
-  },
-  {
-    badge: '7 cm · Safe Route',
-    badgeKind: 'safe' as const,
-    km: 'ជិះដោយសុវត្ថិភាព មិនបាច់រុញម៉ូតូកាត់ទឹកទៀតទេ',
-    en: 'Cruise dry & safe across Phnom Penh — never stranded again.',
+    badge: 'Chrok AI · Dry Route',
+    kind: 'safe' as const,
+    km: 'Chrok រកឃើញផ្លូវស្ងួត — ជិះដោយសុវត្ថិភាព',
+    en: 'Chrok lights up the dry bypass — ride safe across the city.',
   },
 ];
 
-const STORY_CYCLE_MS = 18_000;
-
 /**
- * Custom high-DPI OSM-inspired animated Phnom Penh vector map background
- * with an animated mini-scene of riders pushing a motorbike through a flooded street
- * and a looping 3-beat Khmer/English short story. Uses zero external OSM tiles.
+ * Custom high-DPI OSM-inspired animated Phnom Penh vector map background.
+ * - Mobile (< 768px): Clean endless rotating Phnom Penh map only.
+ * - Tablet & Laptop (>= 768px): Full map -> smooth zoom-in to large flooded-street
+ *   motorbike-pushing story with dialogue bubbles -> smooth zoom-out back to full map.
  */
 export function AnimatedMapBg() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [beatIdx, setBeatIdx] = useState(0);
+  const [captionIdx, setCaptionIdx] = useState(0);
 
   useEffect(() => {
-    const syncBeat = () => {
+    const sync = () => {
       const elapsed = Math.max(0, performance.now() - TOUR_EPOCH_MS);
       const p = (elapsed % STORY_CYCLE_MS) / STORY_CYCLE_MS;
-      const next = p < 0.42 ? 0 : p < 0.70 ? 1 : 2;
-      setBeatIdx((prev) => (prev === next ? prev : next));
+      const next = p < 0.25 || p >= 0.78 ? 0 : p < 0.56 ? 1 : 2;
+      setCaptionIdx((prev) => (prev === next ? prev : next));
     };
-    syncBeat();
-    const timer = window.setInterval(syncBeat, 400);
+    sync();
+    const timer = window.setInterval(sync, 350);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -80,7 +89,6 @@ export function AnimatedMapBg() {
       return s - Math.floor(s);
     };
 
-    // Dense OSM-style city blocks & building footprints
     const buildings: { x: number; y: number; w: number; h: number; tall: number }[] = [];
     for (let gx = -860; gx <= 560; gx += 74) {
       for (let gy = -760; gy <= 760; gy += 70) {
@@ -91,12 +99,13 @@ export function AnimatedMapBg() {
         if (Math.hypot(gx - 110, gy - 205) < 72) continue;
         for (let k = 0; k < 3; k++) {
           const seed = gx * 31 + gy * 17 + k * 7;
-          const bx = gx + 9 + rand(seed) * 34;
-          const by = gy + 9 + rand(seed + 1) * 30;
-          const bw = 13 + rand(seed + 2) * 26;
-          const bh = 11 + rand(seed + 3) * 22;
-          const tall = 2 + rand(seed + 4) * 5.5;
-          buildings.push({ x: bx, y: by, w: bw, h: bh, tall });
+          buildings.push({
+            x: gx + 9 + rand(seed) * 34,
+            y: gy + 9 + rand(seed + 1) * 30,
+            w: 13 + rand(seed + 2) * 26,
+            h: 11 + rand(seed + 3) * 22,
+            tall: 2 + rand(seed + 4) * 5.5,
+          });
         }
       }
     }
@@ -168,7 +177,9 @@ export function AnimatedMapBg() {
 
     const TOUR_DURATION_MS = 76_000;
     const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
     const sampleCamera = (elapsedMs: number): Waypoint => {
       const norm = (elapsedMs % TOUR_DURATION_MS) / TOUR_DURATION_MS;
@@ -201,133 +212,222 @@ export function AnimatedMapBg() {
       return [lerp(pts[idx][0], pts[idx + 1][0], t), lerp(pts[idx][1], pts[idx + 1][1], t)];
     };
 
-    /**
-     * Draws the animated Phnom Penh story vignette:
-     * Beat 0 (0..0.42): Heavy rain & flood puddle — helper leans in and pushes a stalled motorbike through splashing water.
-     * Beat 1 (0.42..0.70): Chrok blue AI radar sweeps across the flooded road and highlights a dry bypass.
-     * Beat 2 (0.70..1.00): Water recedes; the helper waves as the motorbike smoothly accelerates onto the dry blue route!
-     */
-    const drawPushMotoStory = (elapsed: number, cx: number, cy: number, sc: number) => {
-      const p = (elapsed % STORY_CYCLE_MS) / STORY_CYCLE_MS;
-      const inFlood = p < 0.42;
-      const inScan = p >= 0.42 && p < 0.70;
-      const inCruise = p >= 0.70;
-
-      // Smooth horizontal motion across the stage
-      const travel = inFlood
-        ? lerp(-68, -6, p / 0.42)
-        : inScan
-          ? lerp(-6, 16, (p - 0.42) / 0.28)
-          : lerp(16, 118, easeInOutSine((p - 0.70) / 0.30));
-
-      const floodAlpha = inFlood ? 1 : inScan ? 1 - (p - 0.42) / 0.28 : 0;
-      const stride = Math.sin(elapsed * 0.0105);
-      const bob = inFlood ? Math.abs(stride) * 2.2 : inCruise ? Math.sin(elapsed * 0.025) * 1.1 : 0.6;
-      const wheelRot = elapsed * (inCruise ? 0.022 : 0.0045);
-
+    const drawSpeechBubble = (
+      x: number,
+      y: number,
+      kmText: string,
+      enText: string,
+      tailDir: 'left' | 'right',
+      accent: string,
+      alpha: number,
+    ) => {
+      if (alpha <= 0.02) return;
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(sc, sc);
+      ctx.globalAlpha *= alpha;
+      ctx.translate(x, y);
 
-      // Soft frosted diorama road strip
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
+      const w1 = ctx.measureText(kmText).width;
+      ctx.font = '500 10.5px Inter, system-ui, sans-serif';
+      const w2 = ctx.measureText(enText).width;
+      const bw = Math.max(w1, w2) + 24;
+      const bh = 42;
+
+      ctx.shadowColor = 'rgba(15, 27, 51, 0.16)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
       ctx.beginPath();
-      ctx.roundRect(-142, -52, 284, 96, 26);
+      ctx.roundRect(-bw / 2, -bh, bw, bh, 13);
       ctx.fill();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.shadowColor = 'transparent';
+
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = accent;
       ctx.stroke();
 
-      // Clip inside vignette pill
+      // Speech bubble tail
+      const tx = tailDir === 'left' ? -bw * 0.22 : bw * 0.22;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.beginPath();
+      ctx.moveTo(tx - 6, -1);
+      ctx.lineTo(tx, 9);
+      ctx.lineTo(tx + 7, -1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#0f1b33';
+      ctx.fillText(kmText, 0, -bh + 14.5);
+
+      ctx.font = '500 10.5px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.fillText(enText, 0, -bh + 30);
+      ctx.restore();
+    };
+
+    /**
+     * Large cinematic street-level zoom scene (Tablet & Laptop only):
+     * Zooms smoothly into the flooded Phnom Penh street, plays the motorbike-pushing
+     * dialogue story, sweeps Chrok's dry bypass route, then zooms back out to the full map.
+     */
+    const drawZoomStoryScene = (elapsed: number, zoomBlend: number, sceneT: number) => {
+      if (zoomBlend <= 0.01) return;
+
+      // Scene sits cleanly on the left/upper showcase area of tablet/laptop
+      const cx = width >= 1100 ? width * 0.30 : width * 0.34;
+      const cy = height * 0.50;
+      const baseW = Math.min(460, width * 0.44);
+      const scale = (baseW / 420) * lerp(0.55, 1.04, easeOutCubic(zoomBlend));
+
+      const inPush = sceneT < 0.56;
+      const inScan = sceneT >= 0.56 && sceneT < 0.74;
+      const inCruise = sceneT >= 0.74;
+
+      const travel = inPush
+        ? lerp(-95, -10, sceneT / 0.56)
+        : inScan
+          ? lerp(-10, 14, (sceneT - 0.56) / 0.18)
+          : lerp(14, 155, easeInOutSine((sceneT - 0.74) / 0.26));
+
+      const floodAlpha = inPush ? 1 : inScan ? 1 - (sceneT - 0.56) / 0.18 : 0;
+      const stride = Math.sin(elapsed * 0.0105);
+      const bob = inPush ? Math.abs(stride) * 2.6 : inCruise ? Math.sin(elapsed * 0.025) * 1.2 : 0.7;
+      const wheelRot = elapsed * (inCruise ? 0.024 : 0.0045);
+
+      ctx.save();
+      ctx.globalAlpha = clamp01(zoomBlend * 1.15);
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // Large frosted cinematic showcase card (420 x 236)
+      ctx.shadowColor = 'rgba(15, 27, 51, 0.22)';
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = 'rgba(244, 248, 253, 0.90)';
+      ctx.beginPath();
+      ctx.roundRect(-210, -118, 420, 236, 30);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.stroke();
+
+      // Clip interior scene
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(-142, -52, 284, 96, 26);
+      ctx.roundRect(-210, -118, 420, 236, 30);
       ctx.clip();
 
-      // Road asphalt band
-      ctx.fillStyle = inCruise ? '#dbeafe' : '#d5dfed';
-      ctx.fillRect(-142, 14, 284, 34);
-      // Dashed lane markings
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([12, 12]);
-      ctx.lineDashOffset = inCruise ? -(elapsed * 0.09) : -(elapsed * 0.018);
+      // Soft sky / Phnom Penh shophouse silhouette backdrop
+      const sky = ctx.createLinearGradient(0, -118, 0, 50);
+      sky.addColorStop(0, inCruise ? '#dbeafe' : '#cbd5e1');
+      sky.addColorStop(1, '#eef4fb');
+      ctx.fillStyle = sky;
+      ctx.fillRect(-210, -118, 420, 175);
+
+      // Subtle Phnom Penh shophouses & trees in background
+      ctx.fillStyle = 'rgba(186, 203, 224, 0.55)';
+      [
+        [-195, -24, 52, 74],
+        [-138, -38, 60, 88],
+        [-72, -16, 48, 66],
+        [18, -32, 64, 82],
+        [90, -22, 54, 72],
+        [152, -36, 56, 86],
+      ].forEach(([bx, by, bw, bh]) => {
+        ctx.fillRect(bx, by, bw, bh);
+      });
+      // Green street trees
+      ctx.fillStyle = 'rgba(134, 214, 160, 0.55)';
+      [[-10, 14, 22], [148, 18, 20], [-162, 20, 18]].forEach(([tx, ty, tr]) => {
+        ctx.beginPath();
+        ctx.arc(tx, ty, tr, 0, TAU);
+        ctx.fill();
+      });
+
+      // Street asphalt
+      ctx.fillStyle = inCruise ? '#dbeafe' : '#cbd5e1';
+      ctx.fillRect(-210, 44, 420, 76);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([16, 16]);
+      ctx.lineDashOffset = inCruise ? -(elapsed * 0.11) : -(elapsed * 0.02);
       ctx.beginPath();
-      ctx.moveTo(-142, 28);
-      ctx.lineTo(142, 28);
+      ctx.moveTo(-210, 74);
+      ctx.lineTo(210, 74);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Floodwater puddle overlay (Beats 0 & 1)
+      // Floodwater & diagonal rain
       if (floodAlpha > 0.02) {
-        ctx.fillStyle = `rgba(56, 152, 236, ${0.34 * floodAlpha})`;
-        ctx.fillRect(-142, 16, 284, 32);
+        ctx.fillStyle = `rgba(37, 138, 232, ${0.34 * floodAlpha})`;
+        ctx.fillRect(-210, 48, 420, 72);
 
-        // Animated water surface wave
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.58 * floodAlpha})`;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 * floodAlpha})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let wx = -142; wx <= 142; wx += 8) {
-          const wy = 18 + Math.sin(wx * 0.09 + elapsed * 0.007) * 2;
-          if (wx === -142) ctx.moveTo(wx, wy);
+        for (let wx = -210; wx <= 210; wx += 10) {
+          const wy = 52 + Math.sin(wx * 0.065 + elapsed * 0.007) * 2.6;
+          if (wx === -210) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
 
-        // Diagonal rain streaks
-        ctx.strokeStyle = `rgba(37, 99, 235, ${0.26 * floodAlpha})`;
-        ctx.lineWidth = 1.3;
-        for (let i = 0; i < 16; i++) {
-          const rx = ((i * 23 + elapsed * 0.06) % 300) - 150;
-          const ry = ((i * 31 + elapsed * 0.14) % 98) - 52;
+        ctx.strokeStyle = `rgba(37, 99, 235, ${0.28 * floodAlpha})`;
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 24; i++) {
+          const rx = ((i * 29 + elapsed * 0.07) % 440) - 220;
+          const ry = ((i * 37 + elapsed * 0.18) % 236) - 118;
           ctx.beginPath();
           ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 5, ry + 11);
+          ctx.lineTo(rx - 7, ry + 16);
           ctx.stroke();
         }
       }
 
-      // Chrok AI radar scan sweep (Beat 1)
+      // Chrok AI radar scan sweep
       if (inScan) {
-        const sp = (p - 0.42) / 0.28;
-        const rad = 16 + sp * 115;
-        ctx.strokeStyle = `rgba(0, 99, 252, ${0.55 * (1 - sp)})`;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(travel + 12, 4, rad, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Dry blue Chrok route glow (Beat 2)
-      if (inCruise) {
-        ctx.strokeStyle = 'rgba(0, 99, 252, 0.85)';
+        const sp = (sceneT - 0.56) / 0.18;
+        const rad = 22 + sp * 175;
+        ctx.strokeStyle = `rgba(0, 99, 252, ${0.62 * (1 - sp)})`;
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(-142, 26);
-        ctx.lineTo(142, 26);
+        ctx.arc(travel + 16, 36, rad, 0, TAU);
         ctx.stroke();
       }
 
-      // --- HELPER PERSON PUSHING FROM BEHIND ---
-      const helperX = inCruise ? -12 : travel - 34;
-      const helperY = 12 - (inFlood ? Math.abs(stride) * 1.8 : 0);
+      // Dry blue Chrok route stripe
+      if (inCruise) {
+        ctx.strokeStyle = '#0063fc';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(-210, 72);
+        ctx.lineTo(210, 72);
+        ctx.stroke();
+      }
+
+      // --- HELPER PERSON PUSHING FROM BEHIND (1.35x larger & expressive!) ---
+      const helperX = inCruise ? -18 : travel - 48;
+      const helperY = 44 - (inPush ? Math.abs(stride) * 2.4 : 0);
       ctx.save();
       ctx.translate(helperX, helperY);
+      ctx.scale(1.38, 1.38);
 
-      // Helper legs wading in water
       ctx.strokeStyle = '#1e3a5f';
       ctx.lineWidth = 4.2;
       ctx.lineCap = 'round';
-      const legSwing = inFlood ? stride * 7 : 0;
+      const legSwing = inPush ? stride * 7.5 : 0;
       ctx.beginPath();
       ctx.moveTo(-2, 4);
-      ctx.lineTo(-4 - legSwing, 15);
+      ctx.lineTo(-4 - legSwing, 16);
       ctx.moveTo(2, 4);
-      ctx.lineTo(5 + legSwing, 15);
+      ctx.lineTo(5 + legSwing, 16);
       ctx.stroke();
 
-      // Helper torso (teal raincoat leaning forward to push)
-      const lean = inFlood ? 0.34 : inScan ? 0.14 : -0.05;
+      const lean = inPush ? 0.34 : inScan ? 0.14 : -0.04;
       ctx.save();
       ctx.rotate(lean);
       ctx.fillStyle = '#0d9488';
@@ -335,24 +435,22 @@ export function AnimatedMapBg() {
       ctx.roundRect(-7, -14, 13, 19, 6);
       ctx.fill();
 
-      // Helper arms: pushing the moto in Beat 0/1, waving happily in Beat 2!
       ctx.strokeStyle = '#14b8a6';
       ctx.lineWidth = 3.8;
       ctx.beginPath();
       if (inCruise) {
         const wave = Math.sin(elapsed * 0.018) * 5;
         ctx.moveTo(3, -10);
-        ctx.lineTo(10, -22 + wave);
+        ctx.lineTo(10, -23 + wave);
       } else {
         ctx.moveTo(4, -9);
-        ctx.lineTo(22, -5);
+        ctx.lineTo(23, -5);
       }
       ctx.stroke();
 
-      // Helper head + white cap/helmet
       ctx.fillStyle = '#f5cfa0';
       ctx.beginPath();
-      ctx.arc(1, -20, 5.5, 0, Math.PI * 2);
+      ctx.arc(1, -20, 5.5, 0, TAU);
       ctx.fill();
       ctx.fillStyle = '#0f766e';
       ctx.beginPath();
@@ -361,33 +459,32 @@ export function AnimatedMapBg() {
       ctx.restore();
       ctx.restore();
 
-      // --- MOTORBIKE + RIDER #1 ---
+      // --- MOTORBIKE + RIDER #1 (1.38x larger!) ---
       ctx.save();
-      ctx.translate(travel + 6, 12 - bob);
+      ctx.translate(travel + 12, 44 - bob);
+      ctx.scale(1.38, 1.38);
 
-      // Speed trail lines when cruising dry (Beat 2)
       if (inCruise) {
-        ctx.strokeStyle = 'rgba(0, 99, 252, 0.45)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(0, 99, 252, 0.48)';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(-36, -6);
-        ctx.lineTo(-56, -6);
+        ctx.lineTo(-60, -6);
         ctx.moveTo(-32, 2);
-        ctx.lineTo(-48, 2);
+        ctx.lineTo(-52, 2);
         ctx.stroke();
       }
 
-      // Wheels (rear & front)
       [-15, 16].forEach((wx) => {
         ctx.save();
         ctx.translate(wx, 10);
         ctx.fillStyle = '#1e293b';
         ctx.beginPath();
-        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 8.5, 0, TAU);
         ctx.fill();
         ctx.fillStyle = '#cbd5e1';
         ctx.beginPath();
-        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.arc(0, 0, 4.2, 0, TAU);
         ctx.fill();
         ctx.strokeStyle = '#64748b';
         ctx.lineWidth = 1.2;
@@ -401,7 +498,6 @@ export function AnimatedMapBg() {
         ctx.restore();
       });
 
-      // Moto body & step-through frame (Cambodian scooter/Dream style)
       ctx.fillStyle = '#0063fc';
       ctx.beginPath();
       ctx.moveTo(-22, 1);
@@ -414,7 +510,6 @@ export function AnimatedMapBg() {
       ctx.closePath();
       ctx.fill();
 
-      // Seat + rear grab bar (where helper pushes!)
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.roundRect(-19, -4, 18, 5, 2.5);
@@ -426,34 +521,30 @@ export function AnimatedMapBg() {
       ctx.lineTo(-24, -2);
       ctx.stroke();
 
-      // Handlebars & headlight beam
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(13, -7);
       ctx.lineTo(10, -14);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.58)';
       ctx.beginPath();
       ctx.moveTo(20, -6);
-      ctx.lineTo(40, -12);
-      ctx.lineTo(40, 2);
+      ctx.lineTo(44, -14);
+      ctx.lineTo(44, 3);
       ctx.closePath();
       ctx.fill();
 
-      // Rider #1 sitting on moto (yellow raincoat + blue helmet)
       ctx.fillStyle = '#f59e0b';
       ctx.beginPath();
       ctx.roundRect(-10, -20, 12, 17, 5);
       ctx.fill();
-      // Rider arm holding handlebars
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 3.4;
       ctx.beginPath();
       ctx.moveTo(0, -15);
       ctx.lineTo(10, -13);
       ctx.stroke();
-      // Rider leg
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 3.8;
       ctx.beginPath();
@@ -461,10 +552,9 @@ export function AnimatedMapBg() {
       ctx.lineTo(4, 3);
       ctx.lineTo(3, 9);
       ctx.stroke();
-      // Rider head + blue helmet
       ctx.fillStyle = '#f5cfa0';
       ctx.beginPath();
-      ctx.arc(-3, -25, 5.2, 0, Math.PI * 2);
+      ctx.arc(-3, -25, 5.2, 0, TAU);
       ctx.fill();
       ctx.fillStyle = '#0063fc';
       ctx.beginPath();
@@ -472,17 +562,53 @@ export function AnimatedMapBg() {
       ctx.fill();
       ctx.restore();
 
-      // Splashing water droplets around boots & wheels in flood (Beats 0 & 1)
+      // Water splashes around boots & wheels
       if (floodAlpha > 0.08) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.85 * floodAlpha})`;
-        for (let s = 0; s < 6; s++) {
-          const sp = ((elapsed * 0.005 + s * 0.19) % 1);
-          const sx = travel - 24 + s * 10 + Math.cos(s * 2.1) * sp * 10;
-          const sy = 19 - Math.sin(sp * Math.PI) * 11;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * floodAlpha})`;
+        for (let s = 0; s < 8; s++) {
+          const sp = (elapsed * 0.005 + s * 0.17) % 1;
+          const sx = travel - 36 + s * 13 + Math.cos(s * 2.1) * sp * 12;
+          const sy = 56 - Math.sin(sp * Math.PI) * 14;
           ctx.beginPath();
-          ctx.arc(sx, sy, 1.8 * (1 - sp * 0.5), 0, Math.PI * 2);
+          ctx.arc(sx, sy, 2.2 * (1 - sp * 0.5), 0, TAU);
           ctx.fill();
         }
+      }
+
+      // --- DIALOGUE SPEECH BUBBLES (what the riders are talking about!) ---
+      if (sceneT >= 0.04 && sceneT < 0.30) {
+        const a = clamp01(Math.min((sceneT - 0.04) / 0.06, (0.30 - sceneT) / 0.06));
+        drawSpeechBubble(
+          Math.max(-90, Math.min(95, travel + 22)),
+          -28,
+          '«អូយ! ម៉ូតូរលត់ហើយ ទឹកលិចជ្រៅណាស់!»',
+          '“Oh no, stalled in 26 cm floodwater!”',
+          'left',
+          '#f59e0b',
+          a,
+        );
+      } else if (sceneT >= 0.30 && sceneT < 0.58) {
+        const a = clamp01(Math.min((sceneT - 0.30) / 0.06, (0.58 - sceneT) / 0.06));
+        drawSpeechBubble(
+          Math.max(-95, Math.min(85, helperX + 10)),
+          -28,
+          '«ចាំខ្ញុំជួយរុញ! លើកក្រោយមើល Chrok សិន!»',
+          '“I’ll help push! Check Chrok next time!”',
+          'left',
+          '#0d9488',
+          a,
+        );
+      } else if (sceneT >= 0.58 && sceneT < 0.96) {
+        const a = clamp01(Math.min((sceneT - 0.58) / 0.06, (0.96 - sceneT) / 0.06));
+        drawSpeechBubble(
+          0,
+          -34,
+          '«អរគុណច្រើន! Chrok រកឃើញផ្លូវស្ងួតហើយ!»',
+          '“Thanks! Chrok found a dry bypass — ride safe!”',
+          'right',
+          '#0063fc',
+          a,
+        );
       }
 
       ctx.restore();
@@ -492,15 +618,36 @@ export function AnimatedMapBg() {
     const render = (now: number) => {
       const elapsed = Math.max(0, now - TOUR_EPOCH_MS);
       const cam = sampleCamera(elapsed);
+      const isTabletOrLaptop = width >= 768;
       const isPortraitPhone = height > width && width < 768;
+
+      // Compute zoom-in / zoom-out envelope for tablet & laptop story
+      const cycleP = (elapsed % STORY_CYCLE_MS) / STORY_CYCLE_MS;
+      let zoomBlend = 0;
+      let sceneT = 0;
+      if (isTabletOrLaptop) {
+        if (cycleP >= 0.22 && cycleP < 0.30) {
+          zoomBlend = easeInOutSine((cycleP - 0.22) / 0.08);
+          sceneT = 0;
+        } else if (cycleP >= 0.30 && cycleP < 0.72) {
+          zoomBlend = 1;
+          sceneT = (cycleP - 0.30) / 0.42;
+        } else if (cycleP >= 0.72 && cycleP < 0.80) {
+          zoomBlend = 1 - easeInOutSine((cycleP - 0.72) / 0.08);
+          sceneT = 1;
+        }
+      }
+
+      // Gently zoom the background map in as the story scene zooms in, then pull back out!
+      const storyMapZoom = 1 + zoomBlend * 0.45;
       const baseScale = isPortraitPhone ? Math.max(width, height) / 1280 : Math.max(width, height) / 1060;
-      const scale = baseScale * cam.scale;
+      const scale = baseScale * cam.scale * storyMapZoom;
 
       ctx.fillStyle = '#eef3f9';
       ctx.fillRect(0, 0, width, height);
 
       ctx.save();
-      ctx.translate(width * 0.5, isPortraitPhone ? height * 0.22 : height * 0.44);
+      ctx.translate(width * 0.5, isPortraitPhone ? height * 0.23 : height * 0.44);
       ctx.scale(scale, scale);
       ctx.rotate(cam.angle);
       ctx.translate(-cam.x, -cam.y);
@@ -728,11 +875,9 @@ export function AnimatedMapBg() {
 
       ctx.restore();
 
-      // 10. Foreground animated vignette: riders helping push a motorbike through a flooded street
-      if (isPortraitPhone) {
-        drawPushMotoStory(elapsed, width * 0.5, Math.max(92, height * 0.165), Math.min(1, (width - 36) / 310));
-      } else {
-        drawPushMotoStory(elapsed, Math.min(width * 0.26, 260), Math.max(115, height * 0.18), 1.05);
+      // 10. Tablet & Laptop ONLY: smooth zoom-in to large motorbike-pushing story with dialogue, then zoom back out!
+      if (isTabletOrLaptop && zoomBlend > 0.01) {
+        drawZoomStoryScene(elapsed, zoomBlend, sceneT);
       }
 
       rafId = requestAnimationFrame(render);
@@ -745,7 +890,7 @@ export function AnimatedMapBg() {
     };
   }, []);
 
-  const beat = STORY_BEATS[beatIdx];
+  const caption = STORY_CAPTIONS[captionIdx];
 
   return (
     <div className="m-bg" aria-hidden="true">
@@ -753,11 +898,11 @@ export function AnimatedMapBg() {
         <canvas ref={canvasRef} className="m-bg-canvas" />
       </div>
       <div className="m-bg-tint" />
-      <div className="m-story-pill" key={beatIdx}>
-        <span className={`m-story-badge ${beat.badgeKind}`}>{beat.badge}</span>
+      <div className="m-story-pill" key={captionIdx}>
+        <span className={`m-story-badge ${caption.kind}`}>{caption.badge}</span>
         <div className="m-story-copy">
-          <strong>{beat.km}</strong>
-          <span>{beat.en}</span>
+          <strong>{caption.km}</strong>
+          <span>{caption.en}</span>
         </div>
       </div>
       <div className="m-orb blue" />

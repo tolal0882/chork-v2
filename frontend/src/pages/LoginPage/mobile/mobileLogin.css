@@ -758,26 +758,31 @@ body {
   }
 }
 
-/* Floating bilingual short-story pill above the login card */
+/* Floating bilingual short-story pill — Tablet & Laptop ONLY (hidden on phones) */
 .m-story-pill {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  width: min(92vw, 390px);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 8px 24px rgba(15, 27, 51, 0.10);
-  font-family: 'Kantumruy Pro', Inter, system-ui, sans-serif;
-  animation: mStoryFade .45s cubic-bezier(.22, 1, .36, 1);
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .m-story-pill {
+    position: absolute;
+    left: 24px;
+    top: 22px;
+    z-index: 2;
+    width: 400px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 13px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    backdrop-filter: blur(18px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.90);
+    box-shadow: 0 8px 24px rgba(15, 27, 51, 0.10);
+    font-family: 'Kantumruy Pro', Inter, system-ui, sans-serif;
+    animation: mStoryFade .45s cubic-bezier(.22, 1, .36, 1);
+  }
 }
 
 .m-story-badge {
