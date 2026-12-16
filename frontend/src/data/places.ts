@@ -3,7 +3,7 @@ import type { LatLng, Place, Shelter, ShelterType } from '../types';
 export const HOME: LatLng = [11.5720,104.8970];
 
 export function isInPhnomPenh(lat: number, lng: number): boolean {
-  return lat >= 11.35 && lat <= 11.82 && lng >= 104.70 && lng <= 105.15;
+  return lat >= 9.8 && lat <= 14.8 && lng >= 102.2 && lng <= 107.7;
 }
 
 /** Updates HOME (and places[0]) in place when real browser GPS acquires a Phnom Penh fix. */

@@ -8,7 +8,7 @@ import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
 import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/apiClient';
-import { HOME, ROUTES, isInPhnomPenh, places, resolveRecord, setCustomPin, setHomeLocation, spots } from '../../services/floodData';
+import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
@@ -43,6 +43,9 @@ export function useDashboard() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [focusSearchTick, setFocusSearchTick] = useState(0);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
+  const gpsWatchRef = useRef<number | null>(null);
   const routeReqRef = useRef(0);
   const routeDebounceRef = useRef<number | null>(null);
   const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
@@ -145,48 +148,121 @@ export function useDashboard() {
   }, []);
 
   /* ---------- real live GPS location & session tracking ---------- */
-  useEffect(() => {
-    trackUserAction('session_start', { width: window.innerWidth, height: window.innerHeight }, HOME);
-    if (!('geolocation' in navigator)) return;
+  const startGpsWatch = useCallback((flyOnFix: boolean) => {
+    if (!('geolocation' in navigator)) {
+      toast.show('GPS is not supported on this browser.');
+      return;
+    }
+    setGpsStatus('requesting');
+    if (gpsWatchRef.current !== null) {
+      navigator.geolocation.clearWatch(gpsWatchRef.current);
+      gpsWatchRef.current = null;
+    }
 
     let firstFix = true;
     let lastTrackedPos: LatLng | null = null;
     let lastTrackedTs = 0;
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const accuracy = Math.round(pos.coords.accuracy || 0);
-        const inside = isInPhnomPenh(lat, lng);
-        if (inside) {
-          setHomeLocation([lat, lng]);
-          map()?.draw();
-          if (firstFix && stateRef.current.view === 'explore') {
-            map()?.flyTo([lat, lng], 0.9);
-          }
-        }
-        const now = Date.now();
-        const moved = lastTrackedPos ? distanceMeters(lastTrackedPos, [lat, lng]) : Infinity;
-        if (firstFix || (moved >= 25 && now - lastTrackedTs >= 15_000)) {
-          trackUserAction(
-            firstFix ? 'gps_located' : 'gps_move',
-            { accuracy_m: accuracy, in_phnom_penh: inside },
-            [lat, lng],
-          );
-          lastTrackedPos = [lat, lng];
-          lastTrackedTs = now;
-        }
-        firstFix = false;
-      },
-      (err) => {
-        trackUserAction('gps_unavailable', { code: err.code, message: err.message }, HOME);
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
-    );
+    const handleFix = (pos: GeolocationPosition) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const accuracy = Math.round(pos.coords.accuracy || 0);
+      const inside = isInPhnomPenh(lat, lng);
+      setGpsStatus('active');
+      setLocationPromptOpen(false);
+      try {
+        sessionStorage.setItem('chrok-gps-choice', 'granted');
+      } catch {
+        /* ignore */
+      }
 
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+      if (inside) {
+        setHomeLocation([lat, lng]);
+        map()?.draw();
+        if (firstFix && flyOnFix) {
+          map()?.flyTo([lat, lng], 0.85);
+          toast.show(`Live GPS active (±${accuracy}m)`);
+        }
+      } else if (firstFix && flyOnFix) {
+        toast.show('GPS located outside Cambodia · showing Phnom Penh');
+      }
+
+      const now = Date.now();
+      const moved = lastTrackedPos ? distanceMeters(lastTrackedPos, [lat, lng]) : Infinity;
+      if (firstFix || (moved >= 20 && now - lastTrackedTs >= 15_000)) {
+        trackUserAction(
+          firstFix ? 'gps_located' : 'gps_move',
+          { accuracy_m: accuracy, in_cambodia: inside },
+          [lat, lng],
+        );
+        lastTrackedPos = [lat, lng];
+        lastTrackedTs = now;
+      }
+      firstFix = false;
+    };
+
+    const handleErr = (err: GeolocationPositionError) => {
+      trackUserAction('gps_unavailable', { code: err.code, message: err.message }, HOME);
+      if (err.code === 1) {
+        setGpsStatus('denied');
+        setLocationPromptOpen(false);
+        toast.show('Location blocked — allow Location in browser Settings, then tap Locate.');
+      } else {
+        setGpsStatus('idle');
+        toast.show('Unable to lock GPS right now — tap Locate to retry.');
+      }
+    };
+
+    // Call getCurrentPosition + watchPosition synchronously inside user gesture for iPadOS / iOS Safari
+    navigator.geolocation.getCurrentPosition(handleFix, handleErr, {
+      enableHighAccuracy: true,
+      timeout: 12_000,
+      maximumAge: 3_000,
+    });
+    gpsWatchRef.current = navigator.geolocation.watchPosition(handleFix, () => {}, {
+      enableHighAccuracy: true,
+      maximumAge: 5_000,
+      timeout: 15_000,
+    });
+  }, [toast]);
+
+  useEffect(() => {
+    trackUserAction('session_start', { width: window.innerWidth, height: window.innerHeight }, HOME);
+    if (!('geolocation' in navigator)) return;
+
+    let dismissed = false;
+    try {
+      dismissed = sessionStorage.getItem('chrok-gps-choice') === 'dismissed';
+    } catch {
+      /* ignore */
+    }
+
+    // If browser already granted permission (e.g. Chrome), start silently;
+    // otherwise show the user-gesture prompt so iPad/iPhone Safari opens the native dialog cleanly.
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((perm) => {
+          if (perm.state === 'granted') {
+            startGpsWatch(true);
+          } else if (!dismissed) {
+            setLocationPromptOpen(true);
+          }
+        })
+        .catch(() => {
+          if (!dismissed) setLocationPromptOpen(true);
+        });
+    } else if (!dismissed) {
+      setLocationPromptOpen(true);
+    }
+
+    return () => {
+      if (gpsWatchRef.current !== null) {
+        navigator.geolocation.clearWatch(gpsWatchRef.current);
+        gpsWatchRef.current = null;
+      }
+    };
+  }, [startGpsWatch]);
 
   useEffect(() => {
     map()?.syncTheme();
@@ -531,33 +607,24 @@ export function useDashboard() {
       });
     },
 
+    requestLiveLocation() {
+      trackUserAction('gps_prompt_allow', {}, HOME);
+      startGpsWatch(true);
+    },
+
+    dismissLocationPrompt() {
+      trackUserAction('gps_prompt_dismiss', {}, HOME);
+      setLocationPromptOpen(false);
+      try {
+        sessionStorage.setItem('chrok-gps-choice', 'dismissed');
+      } catch {
+        /* ignore */
+      }
+    },
+
     locate() {
       trackUserAction('locate_pressed', {}, HOME);
-      if ('geolocation' in navigator) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-            if (isInPhnomPenh(lat, lng)) {
-              setHomeLocation([lat, lng]);
-              map()?.draw();
-              map()?.flyTo([lat, lng], 0.8);
-              toast.show(`${copy.yourLoc} · Live GPS`);
-            } else {
-              map()?.flyTo(HOME, 0.8);
-              toast.show(`${copy.yourLoc} · Phnom Penh view`);
-            }
-          },
-          () => {
-            map()?.flyTo(HOME, 0.8);
-            toast.show(`${copy.yourLoc} · ${nameOf(places[0])}`);
-          },
-          { enableHighAccuracy: true, timeout: 8_000 },
-        );
-      } else {
-        map()?.flyTo(HOME, 0.8);
-        toast.show(`${copy.yourLoc} · ${nameOf(places[0])}`);
-      }
+      startGpsWatch(true);
     },
 
     share() {
@@ -643,7 +710,9 @@ export function useDashboard() {
     appRef,
     commands,
     dirTopRef,
+    gpsStatus,
     installAvailable,
+    locationPromptOpen,
     mapElementRef,
     mapFailed,
     nav,

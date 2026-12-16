@@ -137,6 +137,29 @@ export function MapPage() {
         </Sheet>
 
         <NavHud state={state} nav={dash.nav} tick={dash.navTick} onExit={commands.exitNavigation} onRecenter={commands.recenter} />
+        {dash.locationPromptOpen && !searching && !navigating && (
+          <div className="gps-prompt glass" role="dialog" aria-label="Enable live location">
+            <div className="gps-prompt-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                <circle cx="12" cy="12" r="8" />
+              </svg>
+            </div>
+            <div className="gps-prompt-body">
+              <strong>Enable Live Location</strong>
+              <span>Allow Chrok to show your real GPS position, nearby flood alerts, and accurate routes.</span>
+            </div>
+            <div className="gps-prompt-actions">
+              <button type="button" className="gps-btn-ghost" onClick={commands.dismissLocationPrompt}>
+                Not now
+              </button>
+              <button type="button" className="gps-btn-primary" onClick={commands.requestLiveLocation} disabled={dash.gpsStatus === 'requesting'}>
+                {dash.gpsStatus === 'requesting' ? 'Locating…' : 'Allow Location'}
+              </button>
+            </div>
+          </div>
+        )}
         <Toast message={dash.toast.message} hidden={dash.toast.hidden} visible={dash.toast.visible} />
       </div>
     </ViewProvider>
