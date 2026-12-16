@@ -3,15 +3,18 @@ import { useEffect, useRef } from 'react';
 interface Waypoint {
   x: number;
   y: number;
-  angle: number; // radians
+  angle: number; // radians — increases smoothly to 2π for a seamless infinite 360° loop
   scale: number;
 }
 
+// Persistent module-level epoch so the animation NEVER resets across screen or card switches.
+const TOUR_EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0;
+
 /**
  * Custom high-DPI OSM-inspired animated Phnom Penh vector map background.
- * Renders rivers, parks, city blocks, multi-tier roads, roundabouts, animated safe route,
- * and counter-rotated labels/flood badges while smoothly rotating & gliding between locations.
- * Uses zero external map tiles or OSM servers.
+ * Continuously glides and rotates through an 8-stop Phnom Penh tour with rivers,
+ * parks, 3D-shaded blocks, multi-tier roads, flowing routes, moving riders, and
+ * counter-rotated labels/flood badges — using zero external OSM tiles.
  */
 export function AnimatedMapBg() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -22,7 +25,6 @@ export function AnimatedMapBg() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     let rafId = 0;
     let width = 0;
     let height = 0;
@@ -38,87 +40,118 @@ export function AnimatedMapBg() {
     resize();
     window.addEventListener('resize', resize);
 
-    // Deterministic pseudo-random for rich OSM building footprints
     const rand = (seed: number) => {
       const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
       return s - Math.floor(s);
     };
 
-    // Pre-generate city blocks & building footprints in world coordinates (-900..900)
+    // Pre-generate dense OSM-style city blocks & building footprints (-950..950)
     const buildings: { x: number; y: number; w: number; h: number; tall: number }[] = [];
-    for (let gx = -780; gx <= 460; gx += 76) {
-      for (let gy = -680; gy <= 680; gy += 72) {
-        // Skip river area on the right
-        if (gx > 220 + Math.sin(gy * 0.005) * 60) continue;
-        // Skip major parks
-        if (Math.hypot(gx - 90, gy + 240) < 95) continue; // Wat Phnom
-        if (Math.hypot(gx - 155, gy - 40) < 105) continue; // Royal Palace
-        if (Math.hypot(gx - 110, gy - 205) < 75) continue; // Independence Monument
+    for (let gx = -860; gx <= 560; gx += 74) {
+      for (let gy = -760; gy <= 760; gy += 70) {
+        if (gx > 218 + Math.sin(gy * 0.005) * 58 && gx < 370) continue; // river channel
+        if (gx > 470 && gy > -120 && gy < 460) continue; // wide Mekong
+        if (Math.hypot(gx - 90, gy + 240) < 92) continue; // Wat Phnom
+        if (Math.hypot(gx - 155, gy - 40) < 100) continue; // Royal Palace
+        if (Math.hypot(gx - 110, gy - 205) < 72) continue; // Independence Monument
         for (let k = 0; k < 3; k++) {
           const seed = gx * 31 + gy * 17 + k * 7;
-          const bx = gx + 10 + rand(seed) * 34;
-          const by = gy + 10 + rand(seed + 1) * 30;
-          const bw = 14 + rand(seed + 2) * 26;
-          const bh = 12 + rand(seed + 3) * 22;
-          const tall = 2 + rand(seed + 4) * 5;
+          const bx = gx + 9 + rand(seed) * 34;
+          const by = gy + 9 + rand(seed + 1) * 30;
+          const bw = 13 + rand(seed + 2) * 26;
+          const bh = 11 + rand(seed + 3) * 22;
+          const tall = 2 + rand(seed + 4) * 5.5;
           buildings.push({ x: bx, y: by, w: bw, h: bh, tall });
         }
       }
     }
 
-    // Secondary street grid lines
+    // Secondary OSM street grid
     const minorStreets: [number, number, number, number][] = [];
-    for (let x = -760; x <= 260; x += 76) {
-      minorStreets.push([x, -700, x, 700]);
+    for (let x = -840; x <= 250; x += 74) {
+      minorStreets.push([x, -760, x, 760]);
     }
-    for (let y = -660; y <= 660; y += 72) {
-      minorStreets.push([-800, y, 290, y]);
+    for (let y = -740; y <= 740; y += 70) {
+      minorStreets.push([-860, y, 285, y]);
+    }
+    // Chroy Changvar peninsula local grid
+    for (let x = 400; x <= 580; x += 68) {
+      minorStreets.push([x, -740, x, -160]);
+    }
+    for (let y = -700; y <= -180; y += 70) {
+      minorStreets.push([380, y, 620, y]);
     }
 
-    // Major Phnom Penh boulevards (OSM primary/trunk style)
+    // Major Phnom Penh boulevards
     const majorRoads: { pts: [number, number][]; w: number; trunk?: boolean }[] = [
-      // Russian Blvd (West -> East)
-      { pts: [[-860, -230], [-420, -225], [-120, -230], [90, -240], [270, -255]], w: 12, trunk: true },
-      // Monivong Blvd (North -> South)
-      { pts: [[20, -760], [18, -320], [12, 10], [8, 360], [28, 760]], w: 12, trunk: true },
-      // Norodom Blvd (North -> South)
-      { pts: [[90, -760], [95, -240], [115, -30], [110, 205], [105, 520], [135, 760]], w: 11, trunk: true },
-      // Sisowath Quay (Riverside)
-      { pts: [[190, -740], [218, -320], [236, -40], [244, 210], [225, 560], [210, 760]], w: 10 },
-      // Sihanouk Blvd (West -> East through Independence Monument)
-      { pts: [[-780, 195], [-320, 202], [12, 204], [110, 205], [244, 210]], w: 11, trunk: true },
-      // Mao Tse Toung Blvd (diagonal NW -> SE)
-      { pts: [[-560, -480], [-290, -140], [-140, 140], [12, 340], [230, 480]], w: 10 },
+      // Russian Blvd
+      { pts: [[-920, -230], [-420, -225], [-120, -230], [90, -240], [270, -255]], w: 12.5, trunk: true },
+      // Monivong Blvd
+      { pts: [[20, -820], [18, -320], [12, 10], [8, 360], [28, 820]], w: 12.5, trunk: true },
+      // Norodom Blvd
+      { pts: [[90, -820], [95, -240], [115, -30], [110, 205], [105, 520], [135, 820]], w: 11.5, trunk: true },
+      // Sisowath Quay
+      { pts: [[185, -800], [218, -320], [236, -40], [244, 210], [225, 560], [208, 820]], w: 10 },
+      // Sihanouk Blvd
+      { pts: [[-840, 195], [-320, 202], [12, 204], [110, 205], [244, 210]], w: 11.5, trunk: true },
+      // Mao Tse Toung Blvd
+      { pts: [[-620, -520], [-290, -140], [-140, 140], [12, 340], [230, 500]], w: 10.5 },
       // St. 271 Ring Road
-      { pts: [[-660, -520], [-540, -120], [-430, 260], [-190, 520], [190, 620]], w: 10 },
-      // Chroy Changvar Bridge (East across Tonle Sap)
-      { pts: [[160, -430], [340, -445], [560, -470]], w: 10, trunk: true },
-      // Koh Pich Bridge
-      { pts: [[244, 190], [335, 195], [410, 205]], w: 8 },
+      { pts: [[-700, -540], [-560, -120], [-440, 260], [-190, 540], [210, 640]], w: 10.5 },
+      // Chroy Changvar Bridge & National Rd 6A
+      { pts: [[160, -430], [340, -445], [485, -470], [560, -760]], w: 10.5, trunk: true },
+      // Koh Pich Bridge & loop
+      { pts: [[244, 190], [335, 195], [400, 205], [392, 285]], w: 8.5 },
+      // Kampuchea Krom Blvd
+      { pts: [[-740, -78], [-320, -74], [-135, -70], [12, -68], [236, -65]], w: 9.5 },
     ];
 
-    // Animated Chrok safe route (Toul Kork -> Wat Phnom -> Norodom -> BKK1)
+    // Primary Chrok blue safe route (long scenic corridor across the city)
     const safeRoute: [number, number][] = [
-      [-310, -225],
+      [-420, -225],
+      [-240, -228],
       [-120, -230],
       [18, -234],
       [90, -240],
       [115, -30],
       [110, 205],
       [12, 204],
-      [12, 335],
+      [12, 340],
+      [105, 520],
     ];
 
-    const landmarks: { x: number; y: number; name: string; sub?: string }[] = [
+    // Secondary emerald alternate route (Riverside -> Koh Pich -> Sihanouk)
+    const altRoute: [number, number][] = [
+      [160, -430],
+      [218, -320],
+      [236, -40],
+      [244, 210],
+      [335, 195],
+      [400, 205],
+    ];
+
+    // Third subtle violet cross-town route (Mao Tse Toung -> Phsar Depo -> Wat Phnom)
+    const thirdRoute: [number, number][] = [
+      [-560, -120],
+      [-320, -74],
+      [-135, -70],
+      [12, -68],
+      [18, -234],
+      [90, -240],
+    ];
+
+    const landmarks: { x: number; y: number; name: string }[] = [
       { x: 90, y: -240, name: 'Wat Phnom' },
       { x: 165, y: -35, name: 'Royal Palace' },
       { x: 110, y: 205, name: 'Independence Monument' },
-      { x: -240, y: -295, name: 'Toul Kork' },
-      { x: 55, y: 310, name: 'BKK1' },
-      { x: 245, y: -120, name: 'Sisowath Quay' },
+      { x: -245, y: -295, name: 'Toul Kork' },
+      { x: 58, y: 315, name: 'BKK1' },
+      { x: 245, y: -130, name: 'Sisowath Quay' },
       { x: -135, y: -70, name: 'Phsar Depo' },
-      { x: 390, y: 200, name: 'Koh Pich' },
-      { x: 485, y: -260, name: 'Chroy Changvar' },
+      { x: -215, y: 70, name: 'Olympic Stadium' },
+      { x: 395, y: 200, name: 'Koh Pich' },
+      { x: 485, y: -310, name: 'Chroy Changvar' },
+      { x: -380, y: 205, name: 'Tuol Tompoung' },
     ];
 
     const floodPins: { x: number; y: number; text: string; kind: 'warn' | 'safe' | 'watch' }[] = [
@@ -126,23 +159,28 @@ export function AnimatedMapBg() {
       { x: 110, y: 205, text: '7 cm', kind: 'safe' },
       { x: 230, y: -155, text: '14 cm', kind: 'watch' },
       { x: -290, y: -225, text: '4 cm', kind: 'safe' },
+      { x: -215, y: 70, text: '19 cm', kind: 'warn' },
+      { x: 395, y: 185, text: '5 cm', kind: 'safe' },
     ];
 
-    // Cinematic camera tour across 4 iconic Phnom Penh locations (smooth rotation + pan)
+    // 8-stop continuous 360° tour (~76 seconds per full loop, never stops, zero seam)
+    const TAU = Math.PI * 2;
     const waypoints: Waypoint[] = [
-      { x: -70, y: -175, angle: -0.22, scale: 1.15 },  // Wat Phnom & Toul Kork
-      { x: 145, y: -35, angle: 0.34, scale: 1.24 },    // Royal Palace & Riverside
-      { x: 75, y: 215, angle: 0.78, scale: 1.18 },     // Independence Monument & BKK1
-      { x: -140, y: 40, angle: 0.16, scale: 1.12 },    // Phsar Depo & Central Grid
+      { x: -150, y: -220, angle: 0.00 * TAU, scale: 1.14 }, // 1. Toul Kork & Russian Blvd
+      { x: 90,   y: -240, angle: 0.12 * TAU, scale: 1.24 }, // 2. Wat Phnom & Bridge
+      { x: 240,  y: -110, angle: 0.25 * TAU, scale: 1.20 }, // 3. Sisowath Quay & River
+      { x: 180,  y: 25,   angle: 0.37 * TAU, scale: 1.26 }, // 4. Royal Palace & Chaktomuk
+      { x: 340,  y: 195,  angle: 0.50 * TAU, scale: 1.18 }, // 5. Koh Pich Island
+      { x: 95,   y: 235,  angle: 0.63 * TAU, scale: 1.24 }, // 6. Independence Monument & BKK1
+      { x: -175, y: 110,  angle: 0.76 * TAU, scale: 1.16 }, // 7. Olympic Stadium & Phsar Depo
+      { x: -260, y: -85,  angle: 0.88 * TAU, scale: 1.15 }, // 8. Kampuchea Krom -> back to Toul Kork
     ];
 
-    const TOUR_DURATION_MS = 38_000;
-
+    const TOUR_DURATION_MS = 76_000;
     const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
     const sampleCamera = (elapsedMs: number): Waypoint => {
-      if (reducedMotion) return waypoints[0];
       const norm = (elapsedMs % TOUR_DURATION_MS) / TOUR_DURATION_MS;
       const scaled = norm * waypoints.length;
       const idx = Math.floor(scaled) % waypoints.length;
@@ -150,10 +188,12 @@ export function AnimatedMapBg() {
       const localT = easeInOutSine(scaled - Math.floor(scaled));
       const a = waypoints[idx];
       const b = waypoints[nextIdx];
+      // Handle wrap-around from last waypoint (0.88*TAU) -> first waypoint (1.0*TAU) seamlessly
+      const bAngle = nextIdx === 0 ? TAU : b.angle;
       return {
         x: lerp(a.x, b.x, localT),
         y: lerp(a.y, b.y, localT),
-        angle: lerp(a.angle, b.angle, localT),
+        angle: lerp(a.angle, bAngle, localT),
         scale: lerp(a.scale, b.scale, localT),
       };
     };
@@ -164,15 +204,21 @@ export function AnimatedMapBg() {
       ctx.stroke();
     };
 
-    const startTime = performance.now();
+    const sampleRoutePt = (pts: [number, number][], progress: number): [number, number] => {
+      const segCount = pts.length - 1;
+      const segF = (progress % 1) * segCount;
+      const idx = Math.min(segCount - 1, Math.floor(segF));
+      const t = segF - idx;
+      return [lerp(pts[idx][0], pts[idx + 1][0], t), lerp(pts[idx][1], pts[idx + 1][1], t)];
+    };
 
     const render = (now: number) => {
-      const elapsed = now - startTime;
+      const elapsed = Math.max(0, now - TOUR_EPOCH_MS);
       const cam = sampleCamera(elapsed);
-      const baseScale = Math.max(width, height) / 1050;
+      const baseScale = Math.max(width, height) / 1060;
       const scale = baseScale * cam.scale;
 
-      // OSM-style soft cartographic land background
+      // OSM-style soft cartographic base
       ctx.fillStyle = '#eef3f9';
       ctx.fillRect(0, 0, width, height);
 
@@ -182,13 +228,14 @@ export function AnimatedMapBg() {
       ctx.rotate(cam.angle);
       ctx.translate(-cam.x, -cam.y);
 
-      // 1. Parks & green spaces (OSM park palette)
+      // 1. Parks & green spaces
       const parks: [number, number, number, number][] = [
-        [90, -240, 74, 58],   // Wat Phnom park
-        [160, -35, 72, 92],   // Royal Palace gardens
-        [155, 195, 90, 42],   // Hun Sen / Botum Park
-        [-210, 65, 68, 52],   // Olympic Stadium grounds
-        [435, -180, 120, 210],// Chroy Changvar greenery
+        [90, -240, 74, 58],
+        [160, -35, 74, 94],
+        [155, 195, 92, 44],
+        [-215, 70, 70, 54],
+        [445, -240, 125, 220],
+        [-360, 290, 68, 48],
       ];
       ctx.fillStyle = '#d7ecd8';
       parks.forEach(([px, py, rx, ry]) => {
@@ -202,30 +249,43 @@ export function AnimatedMapBg() {
       ctx.strokeStyle = '#9ac6ee';
       ctx.lineWidth = 3;
 
-      // Tonle Sap + Bassac channel
       ctx.beginPath();
-      ctx.moveTo(215, -900);
+      ctx.moveTo(215, -960);
       ctx.bezierCurveTo(245, -450, 260, -150, 275, 120);
-      ctx.bezierCurveTo(285, 360, 255, 640, 240, 920);
-      ctx.lineTo(355, 920);
+      ctx.bezierCurveTo(285, 360, 255, 640, 240, 960);
+      ctx.lineTo(355, 960);
       ctx.bezierCurveTo(370, 560, 380, 260, 390, 60);
-      ctx.bezierCurveTo(420, -180, 385, -520, 345, -900);
+      ctx.bezierCurveTo(420, -180, 385, -520, 345, -960);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Mekong widening to the East
       ctx.beginPath();
       ctx.moveTo(355, -20);
-      ctx.bezierCurveTo(520, -90, 720, -260, 950, -380);
-      ctx.lineTo(950, 520);
+      ctx.bezierCurveTo(520, -90, 720, -260, 980, -380);
+      ctx.lineTo(980, 540);
       ctx.bezierCurveTo(680, 350, 480, 230, 355, 150);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
+      // Subtle animated river shimmer lines
+      const riverShift = (elapsed * 0.025) % 48;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([18, 30]);
+      ctx.lineDashOffset = -riverShift;
+      ctx.beginPath();
+      ctx.moveTo(295, -750);
+      ctx.bezierCurveTo(315, -320, 330, -40, 322, 260);
+      ctx.bezierCurveTo(315, 520, 305, 720, 295, 860);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
       // Koh Pich island
       ctx.fillStyle = '#eaf0f7';
+      ctx.strokeStyle = '#9ac6ee';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(395, 200, 48, 86, 0.08, 0, Math.PI * 2);
       ctx.fill();
@@ -251,15 +311,15 @@ export function AnimatedMapBg() {
         ctx.stroke();
       });
 
-      // 4. Subtle 3D-shaded OSM building footprints
+      // 4. 3D-shaded OSM building footprints
       buildings.forEach((b) => {
-        ctx.fillStyle = '#d3deec';
+        ctx.fillStyle = '#d2ddeb';
         ctx.fillRect(b.x + b.tall * 0.55, b.y + b.tall * 0.65, b.w, b.h);
         ctx.fillStyle = '#e5edf7';
         ctx.fillRect(b.x, b.y, b.w, b.h);
       });
 
-      // 5. Major Phnom Penh boulevards (casing + inner fill)
+      // 5. Major Phnom Penh boulevards
       majorRoads.forEach((r) => {
         ctx.strokeStyle = '#c4d2e4';
         ctx.lineWidth = r.w + 3;
@@ -286,14 +346,18 @@ export function AnimatedMapBg() {
         ctx.stroke();
       });
 
-      // 6. Soft pulsing flood-risk zones
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 0.0028);
+      // 6. Soft drifting rain radar & flood-risk glows
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 0.0026);
+      const driftX = Math.sin(elapsed * 0.00025) * 35;
+      const driftY = Math.cos(elapsed * 0.00022) * 28;
       [
-        { x: -135, y: -70, r: 42, color: 'rgba(245, 158, 11,' },
-        { x: 230, y: -155, r: 34, color: 'rgba(59, 130, 246,' },
+        { x: -135, y: -70, r: 46, color: 'rgba(245, 158, 11,' },
+        { x: -215, y: 70, r: 40, color: 'rgba(249, 115, 22,' },
+        { x: 230 + driftX * 0.3, y: -155 + driftY * 0.3, r: 44, color: 'rgba(59, 130, 246,' },
+        { x: -60 + driftX, y: 180 + driftY, r: 58, color: 'rgba(14, 165, 233,' },
       ].forEach((z) => {
         const g = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r + pulse * 14);
-        g.addColorStop(0, `${z.color} 0.30)`);
+        g.addColorStop(0, `${z.color} 0.28)`);
         g.addColorStop(1, `${z.color} 0)`);
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -301,36 +365,61 @@ export function AnimatedMapBg() {
         ctx.fill();
       });
 
-      // 7. Animated glowing Chrok blue safe route
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 10;
+      // 7. Animated glowing Chrok routes (3 corridors with flowing dash animation)
+      const dashOffset = -(elapsed * 0.045);
+
+      // Third subtle corridor
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 7.5;
+      drawPath(thirdRoute);
+      ctx.strokeStyle = 'rgba(99, 102, 241, 0.55)';
+      ctx.lineWidth = 4;
+      drawPath(thirdRoute);
+
+      // Secondary emerald corridor
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+      ctx.lineWidth = 8.5;
+      drawPath(altRoute);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.72)';
+      ctx.lineWidth = 4.5;
+      drawPath(altRoute);
+
+      // Primary Chrok blue safe route + animated directional sheen
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.lineWidth = 10.5;
       drawPath(safeRoute);
       ctx.strokeStyle = '#0063fc';
       ctx.lineWidth = 5.5;
       drawPath(safeRoute);
-
-      // Moving rider pulse along safeRoute
-      const routeProgress = reducedMotion ? 0.35 : ((elapsed % 12_000) / 12_000);
-      const segCount = safeRoute.length - 1;
-      const segF = routeProgress * segCount;
-      const sIdx = Math.min(segCount - 1, Math.floor(segF));
-      const st = segF - sIdx;
-      const rx = lerp(safeRoute[sIdx][0], safeRoute[sIdx + 1][0], st);
-      const ry = lerp(safeRoute[sIdx][1], safeRoute[sIdx + 1][1], st);
-
-      ctx.beginPath();
-      ctx.arc(rx, ry, 13 + pulse * 5, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 99, 252, 0.22)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(rx, ry, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#0063fc';
-      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#ffffff';
-      ctx.stroke();
+      ctx.setLineDash([12, 24]);
+      ctx.lineDashOffset = dashOffset;
+      drawPath(safeRoute);
+      ctx.setLineDash([]);
 
-      // 8. Counter-rotated OSM landmark labels (always stay upright!)
+      // Moving rider dots along primary & alternate corridors
+      const riders: { pts: [number, number][]; period: number; offset: number; color: string }[] = [
+        { pts: safeRoute, period: 16_000, offset: 0.0, color: '#0063fc' },
+        { pts: safeRoute, period: 16_000, offset: 0.52, color: '#0063fc' },
+        { pts: altRoute, period: 13_000, offset: 0.25, color: '#10b981' },
+      ];
+      riders.forEach((r) => {
+        const [rx, ry] = sampleRoutePt(r.pts, elapsed / r.period + r.offset);
+        ctx.beginPath();
+        ctx.arc(rx, ry, 12 + pulse * 5, 0, Math.PI * 2);
+        ctx.fillStyle = r.color === '#0063fc' ? 'rgba(0, 99, 252, 0.20)' : 'rgba(16, 185, 129, 0.20)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(rx, ry, 6, 0, Math.PI * 2);
+        ctx.fillStyle = r.color;
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      });
+
+      // 8. Counter-rotated OSM landmark labels
       ctx.font = '600 11.5px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -339,7 +428,7 @@ export function AnimatedMapBg() {
         ctx.translate(lm.x, lm.y);
         ctx.rotate(-cam.angle);
         ctx.lineWidth = 3.5;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
         ctx.strokeText(lm.name, 0, 0);
         ctx.fillStyle = '#334663';
         ctx.fillText(lm.name, 0, 0);
@@ -378,10 +467,7 @@ export function AnimatedMapBg() {
       });
 
       ctx.restore();
-
-      if (!reducedMotion) {
-        rafId = requestAnimationFrame(render);
-      }
+      rafId = requestAnimationFrame(render);
     };
 
     rafId = requestAnimationFrame(render);

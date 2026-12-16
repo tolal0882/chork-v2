@@ -51,51 +51,55 @@ export function LoginPage() {
     });
   };
 
-  if (screen === 'login') return <MobileLogin />;
-
   return (
     <>
       <style>{mobileCss}</style>
       <AnimatedMapBg />
 
-      <main className="m-login" id="authMain">
-        <section className="m-card m-card-auth">
-          <div className="m-brand">
-            <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
-          </div>
-          <div className="m-card-sep" aria-hidden="true" />
-          <RegisterScreen
-            active={screen === 'register'}
-            onGoogle={() => setGoogleOpen(true)}
-            onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
-          />
-          <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
-          <VerifyScreen
-            channel="email"
-            active={screen === 'verify-email'}
-            masked={masks.email}
-            recoveryFlow={recoveryFlow}
-            onResend={() => notify('No code was sent — delivery requires backend integration.')}
-          />
-          <VerifyScreen
-            channel="phone"
-            active={screen === 'verify-phone'}
-            masked={masks.phone}
-            recoveryFlow={recoveryFlow}
-            onResend={() => notify('No code was sent — delivery requires backend integration.')}
-          />
-          <ResetScreen active={screen === 'reset'} />
-        </section>
-      </main>
+      {screen === 'login' ? (
+        <MobileLogin />
+      ) : (
+        <>
+          <main className="m-login" id="authMain">
+            <section className="m-card m-card-auth">
+              <div className="m-brand">
+                <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
+              </div>
+              <div className="m-card-sep" aria-hidden="true" />
+              <RegisterScreen
+                active={screen === 'register'}
+                onGoogle={() => setGoogleOpen(true)}
+                onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
+              />
+              <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
+              <VerifyScreen
+                channel="email"
+                active={screen === 'verify-email'}
+                masked={masks.email}
+                recoveryFlow={recoveryFlow}
+                onResend={() => notify('No code was sent — delivery requires backend integration.')}
+              />
+              <VerifyScreen
+                channel="phone"
+                active={screen === 'verify-phone'}
+                masked={masks.phone}
+                recoveryFlow={recoveryFlow}
+                onResend={() => notify('No code was sent — delivery requires backend integration.')}
+              />
+              <ResetScreen active={screen === 'reset'} />
+            </section>
+          </main>
 
-      <div className="toast-region" id="toastRegion" aria-live="polite">
-        {toasts.map((toast) => (
-          <div className="toast" key={toast.id}>
-            {toast.message}
+          <div className="toast-region" id="toastRegion" aria-live="polite">
+            {toasts.map((toast) => (
+              <div className="toast" key={toast.id}>
+                {toast.message}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <GoogleDialog open={googleOpen} onClose={() => setGoogleOpen(false)} />
+          <GoogleDialog open={googleOpen} onClose={() => setGoogleOpen(false)} />
+        </>
+      )}
     </>
   );
 }

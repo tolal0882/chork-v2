@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import mobileCss from './mobileLogin.css?inline';
 import { authService } from '../../../services/authService';
-import { AnimatedMapBg } from '../components/AnimatedMapBg';
 import { useDelayedSubmit } from '../useForm';
 import { emailOK, MESSAGES, phoneOK } from '../validation';
 
@@ -54,11 +52,7 @@ export function MobileLogin() {
   const guest = () => authService.startSession({ mode: 'demo', startedAt: new Date().toISOString() });
 
   return (
-    <>
-      <style>{mobileCss}</style>
-      <AnimatedMapBg />
-
-      <main className="m-login" id="authMain">
+    <main className="m-login" id="authMain">
         <aside className="m-info" aria-label="Chrok features">
           <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={79} height={39} />
           <p className="m-info-tag">See flooded streets before you ride.</p>
@@ -181,8 +175,7 @@ export function MobileLogin() {
               New to CHROK? <a href="#register">Create account</a>
             </div>
           </form>
-        </section>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }
