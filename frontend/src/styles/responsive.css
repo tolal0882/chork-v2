@@ -31,7 +31,7 @@
   .lay span.sq{width:42px;height:42px;border-radius:12px}
   .layers .lay.trow{grid-column:1/-1}
 
-  .spanel{padding-top:calc(68px + env(safe-area-inset-top,0px));padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+  .spanel{top:calc(70px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));max-height:min(320px,calc(100dvh - 130px - var(--kb,0px)))}
   .storm{left:max(10px,env(safe-area-inset-left,0px));max-width:calc(100vw - 20px)}
   .storm .sic{width:32px;height:32px}
   .storm button{min-width:40px;padding-inline:5px}
@@ -57,7 +57,7 @@
   .sheet{left:max(8px,env(safe-area-inset-left,0px));right:auto;width:calc(50vw - 14px);border-radius:22px 22px 0 0}
   .app[data-view="dir"] .sheet{left:auto;right:max(8px,env(safe-area-inset-right,0px))}
   .pane{gap:10px;padding:2px 13px calc(12px + env(safe-area-inset-bottom,0px))}
-  .spanel{left:0;right:auto;width:50vw;box-sizing:border-box;padding-top:calc(62px + env(safe-area-inset-top,0px))}
+  .spanel{inset:auto;left:0;right:auto;top:calc(60px + env(safe-area-inset-top,0px));width:calc(50vw - 14px);margin-left:max(8px,env(safe-area-inset-left,0px));box-sizing:border-box;max-height:calc(100dvh - 80px - var(--kb,0px))}
 
   .fab-r{right:max(8px,env(safe-area-inset-right,0px));gap:7px}
   .fab-r.low{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
@@ -87,7 +87,7 @@
   .drawer-tog{display:grid}
   .pane{padding:2px 16px calc(18px + env(safe-area-inset-bottom,0px))}
 
-  .spanel{inset:auto;left:var(--railLeft);top:calc(var(--railY,140px) + 10px);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:var(--drawerW);box-sizing:border-box;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));border:1px solid var(--gedge);border-radius:24px;background:var(--gsolid);box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh)}
+  .spanel{inset:auto;left:var(--railLeft);right:auto;top:calc(78px + env(safe-area-inset-top,0px));bottom:auto;width:var(--drawerW);max-height:min(420px,calc(100dvh - 110px - var(--kb,0px)));box-sizing:border-box;padding:14px 16px;border-radius:20px}
 
   .fab-r{right:calc(16px + env(safe-area-inset-right,0px))}
   .fab-r.high{top:calc(16px + env(safe-area-inset-top,0px))}

@@ -59,7 +59,7 @@ export function SearchResults({ open, query, purpose, onOpen }: SearchResultsPro
   }
 
   return (
-    <div className="spanel" id="spanel" hidden={!open}>
+    <div className="spanel glass" id="spanel" hidden={!open}>
       {body}
     </div>
   );

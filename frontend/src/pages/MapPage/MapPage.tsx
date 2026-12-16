@@ -89,13 +89,13 @@ export function MapPage() {
         />
 
         <StormTimeline
-          hidden={searching || navigating || view === 'dir'}
+          hidden={navigating || view === 'dir'}
           stow={sheet.stowStorm}
           onSelect={(step) => commands.selectStep(step, true)}
         />
 
         <Sheet
-          hidden={searching || navigating}
+          hidden={navigating}
           dragging={sheet.dragging}
           drawerOpen={state.drawerOpen}
           handleProps={sheet.handleProps}

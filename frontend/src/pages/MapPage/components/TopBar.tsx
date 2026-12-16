@@ -72,47 +72,48 @@ export function TopBar(props: TopBarProps) {
     requestAnimationFrame(() => props.searchRef.current?.focus());
   };
 
+  const searchActive = searching || Boolean(place);
+
   return (
     <div className="top" id="top" ref={props.topRef}>
-      <div className="search glass" id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
-        {searching || place ? (
-          <>
-            <button className="ibtn" id="sBack" aria-label="Back" onClick={props.onBack}>
+      <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
+        <span className="nav-logo" id="sMark" hidden={searchActive}>
+          <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
+        </span>
+
+        <div className={`srch-box${searchActive ? ' open' : ''}`}>
+          <button
+            className="search-fab"
+            type="button"
+            aria-label={searchActive ? 'Back' : copy.search}
+            title={searchActive ? 'Back' : copy.search}
+            onClick={searchActive ? props.onBack : openSearch}
+          >
+            {searchActive ? (
               <Icon name="back" />
-            </button>
-            <input
-              id="q"
-              ref={props.searchRef}
-              type="search"
-              autoComplete="off"
-              aria-label={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
-              placeholder={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
-              value={place ? view.nameOf(view.resolve(state.cur as Ref)) : state.query}
-              onFocus={props.onSearchFocus}
-              onChange={(event) => props.onQueryChange(event.target.value)}
-              onKeyDown={onKeyDown}
-            />
-          </>
-        ) : (
-          <span className="nav-logo" id="sMark">
-            <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
-          </span>
-        )}
-        <div className="nav-actions">
-          {!(searching || place) && (
-            <button
-              className="search-fab"
-              type="button"
-              aria-label={copy.search}
-              title={copy.search}
-              onClick={openSearch}
-            >
+            ) : (
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
               </svg>
-            </button>
-          )}
+            )}
+          </button>
+          <input
+            id="q"
+            ref={props.searchRef}
+            type="search"
+            autoComplete="off"
+            tabIndex={searchActive ? 0 : -1}
+            aria-label={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
+            placeholder={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
+            value={place ? view.nameOf(view.resolve(state.cur as Ref)) : state.query}
+            onFocus={props.onSearchFocus}
+            onChange={(event) => props.onQueryChange(event.target.value)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+
+        <div className="nav-actions">
           <button
             className="profile-btn"
             id="profileBtn"

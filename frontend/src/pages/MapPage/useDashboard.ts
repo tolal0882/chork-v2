@@ -93,6 +93,7 @@ export function useDashboard() {
         userPanned: () => dispatch({ type: 'setFollow', follow: false }),
         mapClicked: () => {
           if (stateRef.current.showLay) dispatch({ type: 'closeLayerPanel' });
+          if (stateRef.current.view === 'search') commandsRef.current.back();
         },
       },
     });
