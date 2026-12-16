@@ -1,3 +1,10 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #f6f8fb;
+}
+
 .m-login {
   --m-blue: #0063fc;
   --m-ink: #0f1b33;
@@ -28,6 +35,12 @@
   background: #f6f8fb;
   overflow: hidden;
   pointer-events: none;
+}
+
+.m-bg-pic {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .m-bg-map {
