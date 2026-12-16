@@ -8,6 +8,7 @@ import { LoginScreen } from './screens/LoginScreen';
 import { RegisterScreen } from './screens/RegisterScreen';
 import { ResetScreen } from './screens/ResetScreen';
 import { VerifyScreen } from './screens/VerifyScreen';
+import { MobileLogin } from './mobile/MobileLogin';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
 
@@ -27,16 +28,24 @@ export function LoginPage() {
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
   const toastId = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 767px)').matches);
+
+  useEffect(() => {
+    const query = matchMedia('(max-width: 767px)');
+    const sync = () => setPhone(query.matches);
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = 'en';
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
-    meta?.setAttribute('content', '#071120');
+    meta?.setAttribute('content', phone && screen === 'login' ? '#f3f6fb' : '#071120');
     return () => {
       if (previous) meta?.setAttribute('content', previous);
     };
-  }, []);
+  }, [phone, screen]);
 
   const notify = (message: string) => {
     const id = ++toastId.current;
@@ -60,6 +69,8 @@ export function LoginPage() {
     cardRef.current.style.setProperty('--shine-x', `${((event.clientX - rect.left) / rect.width) * 100}%`);
     cardRef.current.style.setProperty('--shine-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
   };
+
+  if (phone && screen === 'login') return <MobileLogin />;
 
   return (
     <>

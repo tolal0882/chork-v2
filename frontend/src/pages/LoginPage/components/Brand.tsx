@@ -1,11 +1,7 @@
 export function BrandMark() {
   return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 52 52">
-        <path d="M9 22 26 10l17 12" />
-        <path d="M26 11v29" />
-        <path d="M26 40c0 6-10 6-10 0" />
-      </svg>
+    <span className="brand-mark" aria-hidden="true" style={{ width: 'auto', background: '#fff', borderRadius: 10, padding: '2px 6px', display: 'inline-flex', alignItems: 'center' }}>
+      <img src={`${import.meta.env.BASE_URL}chrok-logo.png`} alt="" height={30} style={{ display: 'block', height: 30, width: 'auto' }} />
     </span>
   );
 }
