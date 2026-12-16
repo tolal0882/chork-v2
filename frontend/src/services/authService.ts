@@ -1,9 +1,13 @@
 import { CONFIG } from '../config';
+import { apiAuth } from './adapters/apiAuth';
 import { demoAuth } from './adapters/demoAuth';
 import type { AuthAdapter } from './authTypes';
 import { clearSession, readSession, writeSession, type Session } from './session';
 
-const ADAPTERS: Record<typeof CONFIG.authProvider, AuthAdapter> = { demo: demoAuth };
+const ADAPTERS: Record<typeof CONFIG.authProvider, AuthAdapter> = {
+  demo: demoAuth,
+  api: apiAuth,
+};
 const adapter = (): AuthAdapter => ADAPTERS[CONFIG.authProvider];
 
 /** The seam between the UI and the backend. */
