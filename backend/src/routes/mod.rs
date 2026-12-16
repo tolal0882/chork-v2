@@ -22,6 +22,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/auth/reset", post(auth::reset))
         .route("/flood/rain", get(flood::rain_nowcast))
         .route("/flood/spots", get(flood::spots))
+        .route("/flood/impact", get(flood::impact))
         .route("/places/all", get(places::all))
         .route("/places/search", get(places::search))
         .route("/routes/plan", post(routes::plan))

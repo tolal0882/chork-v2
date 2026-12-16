@@ -106,6 +106,7 @@ export function MapPage() {
               category={state.cat}
               installAvailable={dash.installAvailable}
               onOpen={commands.openPlace}
+              onFocusLocation={commands.focusLocation}
               onSelectStep={(step) => commands.selectStep(step, false)}
               onInstall={commands.install}
             />

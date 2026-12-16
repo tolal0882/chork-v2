@@ -18,6 +18,21 @@ export interface RemoteFloodSpot {
   wetland_dist_m: number;
 }
 
+export interface RemoteFloodImpactZone {
+  id: number;
+  name: string;
+  name_km: string;
+  khan: string;
+  lat: number;
+  lng: number;
+  elevation_m: number;
+  local_dep_m: number;
+  impact_prob: number;
+  impact_pct: number;
+  severity: 'Low' | 'Moderate' | 'High' | 'Critical' | string;
+  predicted_depth_cm: number;
+}
+
 export interface RemoteTrafficSegment {
   name: string;
   highway: string;
@@ -58,6 +73,7 @@ async function getJson<T>(path: string): Promise<T | null> {
 
 export const fetchRainNowcast = () => getJson<RainNowcastResponse>('/flood/rain');
 export const fetchFloodSpots = () => getJson<RemoteFloodSpot[]>('/flood/spots');
+export const fetchFloodImpact = (step = 0) => getJson<RemoteFloodImpactZone[]>(`/flood/impact?step=${step}`);
 export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`);
 
 export async function planLiveRoute(body: {

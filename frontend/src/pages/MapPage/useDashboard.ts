@@ -13,7 +13,7 @@ import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
 import { useViewport } from '../../hooks/useViewport';
-import type { Lang, LayerName, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel, View } from '../../types';
+import type { Lang, LatLng, LayerName, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel, View } from '../../types';
 import { createInitialState, reducer } from './state';
 import type { ViewContextValue } from './ViewContext';
 
@@ -224,6 +224,11 @@ export function useDashboard() {
       dispatch({ type: 'openPlace', ref, wide: wideNow() });
       sheet.setHeight(snap('place', 0));
       afterCommit(() => map()?.flyTo(resolveRecord(ref).p, ref.kind === 's' ? 0.8 : 1));
+    },
+
+    focusLocation(latLng: LatLng) {
+      if (!wideNow()) sheet.setHeight(snap('explore', 0));
+      map()?.flyTo(latLng, 0.8);
     },
 
     /** Returns the new route, or null when the destination is where you already are. */

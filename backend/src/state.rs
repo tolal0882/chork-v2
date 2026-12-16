@@ -102,6 +102,23 @@ pub struct CachedRain {
     pub nowcast: RainNowcast,
 }
 
+#[derive(Clone, Deserialize)]
+pub struct ImpactZoneSeed {
+    pub id: i64,
+    pub name: String,
+    pub name_km: String,
+    pub khan: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub impervious: f64,
+    pub elevation_m: f64,
+    pub local_dep_m: f64,
+    pub slope_deg: f64,
+    pub waterway_dist_km: f64,
+    pub wetland_dist_km: f64,
+    pub flood2013_dist_km: f64,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub cfg: Config,
@@ -109,6 +126,8 @@ pub struct AppState {
     pub rainfall_mlp: Arc<MlpModel>,
     pub flood_mlp: Arc<MlpModel>,
     pub traffic_mlp: Arc<MlpModel>,
+    pub impact_mlp: Arc<MlpModel>,
+    pub impact_zones: Arc<Vec<ImpactZoneSeed>>,
     pub pp_data: Arc<PhnomPenhData>,
     pub nodes: Arc<Vec<[f64; 3]>>,
     pub adj: Arc<Vec<Vec<(usize, usize)>>>,
@@ -131,6 +150,12 @@ impl AppState {
         let traffic_mlp: MlpModel =
             serde_json::from_str(include_str!("../models/traffic_mlp.json"))
                 .expect("valid traffic_mlp.json");
+        let impact_mlp: MlpModel =
+            serde_json::from_str(include_str!("../models/impact_mlp.json"))
+                .expect("valid impact_mlp.json");
+        let impact_zones: Vec<ImpactZoneSeed> =
+            serde_json::from_str(include_str!("../models/phnom_penh_impact_zones.json"))
+                .expect("valid phnom_penh_impact_zones.json");
         let pp_data: PhnomPenhData =
             serde_json::from_str(include_str!("../models/phnom_penh_data.json"))
                 .expect("valid phnom_penh_data.json");
@@ -164,6 +189,8 @@ impl AppState {
             rainfall_mlp: Arc::new(rainfall_mlp),
             flood_mlp: Arc::new(flood_mlp),
             traffic_mlp: Arc::new(traffic_mlp),
+            impact_mlp: Arc::new(impact_mlp),
+            impact_zones: Arc::new(impact_zones),
             pp_data: Arc::new(pp_data),
             nodes: Arc::new(graph.nodes),
             adj: Arc::new(adj),
