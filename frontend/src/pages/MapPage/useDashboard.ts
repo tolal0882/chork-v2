@@ -46,6 +46,7 @@ export function useDashboard() {
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   const gpsWatchRef = useRef<number | null>(null);
+  const hasAutoCenteredRef = useRef(false);
   const routeReqRef = useRef(0);
   const routeDebounceRef = useRef<number | null>(null);
   const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
@@ -148,9 +149,10 @@ export function useDashboard() {
   }, []);
 
   /* ---------- real live GPS location & session tracking ---------- */
-  const startGpsWatch = useCallback((flyOnFix: boolean) => {
+  const showToast = toast.show;
+  const startGpsWatch = useCallback((flyOnFix: boolean, forceCenter = false) => {
     if (!('geolocation' in navigator)) {
-      toast.show('GPS is not supported on this browser.');
+      showToast('GPS is not supported on this browser.');
       return;
     }
     setGpsStatus('requesting');
@@ -179,12 +181,14 @@ export function useDashboard() {
       if (inside) {
         setHomeLocation([lat, lng]);
         map()?.draw();
-        if (firstFix && flyOnFix) {
+        if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
+          hasAutoCenteredRef.current = true;
           map()?.flyTo([lat, lng], 0.85);
-          toast.show(`Live GPS active (±${accuracy}m)`);
+          showToast(`Live GPS active (±${accuracy}m)`);
         }
-      } else if (firstFix && flyOnFix) {
-        toast.show('GPS located outside Cambodia · showing Phnom Penh');
+      } else if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
+        hasAutoCenteredRef.current = true;
+        showToast('GPS located outside Cambodia · showing Phnom Penh');
       }
 
       const now = Date.now();
@@ -206,10 +210,10 @@ export function useDashboard() {
       if (err.code === 1) {
         setGpsStatus('denied');
         setLocationPromptOpen(false);
-        toast.show('Location blocked — allow Location in browser Settings, then tap Locate.');
+        showToast('Location blocked — allow Location in browser Settings, then tap Locate.');
       } else {
         setGpsStatus('idle');
-        toast.show('Unable to lock GPS right now — tap Locate to retry.');
+        showToast('Unable to lock GPS right now — tap Locate to retry.');
       }
     };
 
@@ -224,7 +228,7 @@ export function useDashboard() {
       maximumAge: 5_000,
       timeout: 15_000,
     });
-  }, [toast]);
+  }, [showToast]);
 
   useEffect(() => {
     trackUserAction('session_start', { width: window.innerWidth, height: window.innerHeight }, HOME);
@@ -610,7 +614,7 @@ export function useDashboard() {
 
     requestLiveLocation() {
       trackUserAction('gps_prompt_allow', {}, HOME);
-      startGpsWatch(true);
+      startGpsWatch(true, true);
     },
 
     dismissLocationPrompt() {
@@ -625,7 +629,7 @@ export function useDashboard() {
 
     locate() {
       trackUserAction('locate_pressed', {}, HOME);
-      startGpsWatch(true);
+      startGpsWatch(true, true);
     },
 
     share() {

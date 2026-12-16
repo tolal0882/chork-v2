@@ -178,6 +178,11 @@ export function createMapController(env: MapEnv) {
       const state = env.getState();
       if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
     });
+    instance.on('zoomstart', (e) => {
+      if (!e.originalEvent) return;
+      const state = env.getState();
+      if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
+    });
     instance.on('click', (event) => {
       const targetEl = event.originalEvent?.target as HTMLElement | null;
       if (targetEl && targetEl.closest('.maplibregl-marker')) return;
