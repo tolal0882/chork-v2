@@ -239,30 +239,41 @@ export function useDashboard() {
       sheet.setHeight(snap('dir', 1));
       afterCommit(() => map()?.flyRoute(route));
 
-      const dest = resolveRecord(ref).p;
-      const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto';
-      planLiveRoute({
-        origin_lat: HOME[0],
-        origin_lng: HOME[1],
-        dest_lat: dest[0],
-        dest_lng: dest[1],
-        vehicle,
-        step: stateRef.current.T,
-      }).then((liveOptions) => {
-        if (!liveOptions?.length || stateRef.current.view !== 'dir') return;
-        const dryOpt = liveOptions.find((o) => o.kind === 'dry');
-        const fastOpt = liveOptions.find((o) => o.kind === 'fast');
-        const nextRoute: RouteModel = {
-          ...route,
-          ...(dryOpt && dryOpt.coordinates.length >= 2
-            ? { dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), dk: dryOpt.distance_km }
-            : {}),
-          ...(fastOpt && fastOpt.coordinates.length >= 2
-            ? { fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), fk: fastOpt.distance_km }
-            : {}),
-        };
-        dispatch({ type: 'openDirections', ref, route: nextRoute, wide: wideNow() });
-      });
+      const syncLiveRoute = (targetRef: Ref, baseRoute: RouteModel, modeIndex: number, stepIndex: number) => {
+        const dest = resolveRecord(targetRef).p;
+        const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[modeIndex] ?? 'moto';
+        planLiveRoute({
+          origin_lat: HOME[0],
+          origin_lng: HOME[1],
+          dest_lat: dest[0],
+          dest_lng: dest[1],
+          vehicle,
+          step: stepIndex,
+        }).then((liveOptions) => {
+          if (!liveOptions?.length || stateRef.current.view !== 'dir') return;
+          const dryOpt = liveOptions.find((o) => o.kind === 'dry');
+          const fastOpt = liveOptions.find((o) => o.kind === 'fast');
+          const nextRoute: RouteModel = {
+            ...baseRoute,
+            ...(dryOpt && dryOpt.coordinates.length >= 2
+              ? {
+                  dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
+                  dk: dryOpt.distance_km,
+                  congD: dryOpt.segment_congestion,
+                }
+              : {}),
+            ...(fastOpt && fastOpt.coordinates.length >= 2
+              ? {
+                  fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
+                  fk: fastOpt.distance_km,
+                  congF: fastOpt.segment_congestion,
+                }
+              : {}),
+          };
+          dispatch({ type: 'openDirections', ref: targetRef, route: nextRoute, wide: wideNow() });
+        });
+      };
+      syncLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T);
       return route;
     },
 
@@ -330,6 +341,9 @@ export function useDashboard() {
     selectStep(step: number, fromStorm: boolean) {
       dispatch({ type: 'setStep', step });
       if (fromStorm) toast.show(stormMessage(copy, step));
+      if (stateRef.current.view === 'dir' && stateRef.current.cur) {
+        commands.openDirections(stateRef.current.cur);
+      }
     },
 
     selectCategory(index: number) {
@@ -338,7 +352,37 @@ export function useDashboard() {
     },
 
     selectRoute: (kind: RouteKind) => dispatch({ type: 'setRoute', kind }),
-    selectMode: (mode: number) => dispatch({ type: 'setMode', mode }),
+    selectMode(mode: number) {
+      dispatch({ type: 'setMode', mode });
+      if (stateRef.current.view === 'dir' && stateRef.current.cur) {
+        const ref = stateRef.current.cur;
+        const baseRoute = stateRef.current.R ?? routeService.buildRoute(ref);
+        const dest = resolveRecord(ref).p;
+        const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[mode] ?? 'moto';
+        planLiveRoute({
+          origin_lat: HOME[0],
+          origin_lng: HOME[1],
+          dest_lat: dest[0],
+          dest_lng: dest[1],
+          vehicle,
+          step: stateRef.current.T,
+        }).then((liveOptions) => {
+          if (!liveOptions?.length || stateRef.current.view !== 'dir') return;
+          const dryOpt = liveOptions.find((o) => o.kind === 'dry');
+          const fastOpt = liveOptions.find((o) => o.kind === 'fast');
+          const nextRoute: RouteModel = {
+            ...baseRoute,
+            ...(dryOpt && dryOpt.coordinates.length >= 2
+              ? { dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), dk: dryOpt.distance_km, congD: dryOpt.segment_congestion }
+              : {}),
+            ...(fastOpt && fastOpt.coordinates.length >= 2
+              ? { fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]), fk: fastOpt.distance_km, congF: fastOpt.segment_congestion }
+              : {}),
+          };
+          dispatch({ type: 'openDirections', ref, route: nextRoute, wide: wideNow() });
+        });
+      }
+    },
     toggleLayer: (name: LayerName) => dispatch({ type: 'toggleLayer', name }),
     toggleLayerPanel: () => dispatch({ type: 'toggleLayerPanel' }),
     closeLayerPanel: () => dispatch({ type: 'closeLayerPanel' }),

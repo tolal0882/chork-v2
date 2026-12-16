@@ -49,6 +49,9 @@ export interface RouteModel extends RouteSet {
   dk: number;
   hitF: number[];
   hitD: number[];
+  /** Live per-segment traffic congestion (0..1) from the neural model for linear route gradients. */
+  congD?: number[];
+  congF?: number[];
 }
 
 export interface PathData {

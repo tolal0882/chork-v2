@@ -17,5 +17,7 @@ pub struct RouteOption {
     pub distance_km: f64,
     pub max_water_cm: i32,
     pub flooded_segments: u32,
+    pub avg_congestion: f64,
     pub coordinates: Vec<[f64; 2]>,
+    pub segment_congestion: Vec<f64>,
 }

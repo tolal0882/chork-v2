@@ -40,7 +40,9 @@ export interface RemoteRouteOption {
   distance_km: number;
   max_water_cm: number;
   flooded_segments: number;
+  avg_congestion: number;
   coordinates: [number, number][];
+  segment_congestion: number[];
 }
 
 async function getJson<T>(path: string): Promise<T | null> {
