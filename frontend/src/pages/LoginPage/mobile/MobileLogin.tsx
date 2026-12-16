@@ -17,7 +17,7 @@ const icon = {
   'aria-hidden': true,
 } as const;
 
-/** Phone layout of the sign-in screen (from the "Phone log in" liquid-glass design mockup). */
+/** Phone layout of the sign-in screen (portrait + landscape liquid-glass mockups). */
 export function MobileLogin() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -76,15 +76,52 @@ export function MobileLogin() {
       </div>
 
       <main className="m-login" id="authMain">
+        <aside className="m-info" aria-label="Chrok features">
+          <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={79} height={39} />
+          <p className="m-info-tag">See flooded streets before you ride.</p>
+          <div className="m-card-sep" aria-hidden="true" />
+          <div className="m-info-row">
+            <span className="m-info-ic" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0063fc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 7c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0" />
+                <path d="M2 12c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0" />
+                <path d="M2 17c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0" />
+              </svg>
+            </span>
+            Street-level flood depth
+          </div>
+          <div className="m-info-row">
+            <span className="m-info-ic" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0063fc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            Forecast up to 60 min
+          </div>
+          <div className="m-info-row">
+            <span className="m-info-ic" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0063fc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 3 3 10.5l7.5 3 3 7.5z" />
+                <path d="m10.5 13.5 4-4" />
+              </svg>
+            </span>
+            Routes that keep you dry
+          </div>
+        </aside>
+
         <section className="m-card" aria-labelledby="mobileLoginTitle">
           <div className="m-brand">
             <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
             <p>See flooded streets before you ride.</p>
           </div>
-          <div className="m-card-sep" aria-hidden="true" />
+          <div className="m-card-sep m-brand-sep" aria-hidden="true" />
           <form className="m-form" onSubmit={submit} noValidate>
             <div className="m-head">
-              <h1 id="mobileLoginTitle">Log in</h1>
+              <div className="m-head-row">
+                <h1 id="mobileLoginTitle">Log in</h1>
+                <a className="m-forgot-inline" href="#forgot">Forgot password?</a>
+              </div>
               <p>Welcome back. Check your route before you ride.</p>
             </div>
             <label className="m-field">
