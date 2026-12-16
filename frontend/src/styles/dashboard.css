@@ -1,16 +1,19 @@
 /* top */
-.top{position:absolute;z-index:8;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:8px}
+.top{position:absolute;z-index:10;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:8px}
 .search{display:flex;align-items:center;gap:8px;height:56px;border-radius:18px;padding:0 8px}
-.nav-logo{padding:0 4px 0 6px;display:flex;align-items:center;flex:none}
+.nav-logo{padding:0 4px 0 6px;display:flex;align-items:center;flex:none;max-width:44px;opacity:1;overflow:hidden;transition:max-width .25s ease,opacity .2s ease,padding .25s ease}
+.nav-logo.collapsed{max-width:0;opacity:0;padding:0}
 .nav-logo img{display:block;width:28px;height:36px;object-fit:contain}
-.srch-box{margin-left:auto;display:flex;align-items:center;flex:none;box-sizing:border-box;width:40px;height:40px;border-radius:999px;border:1px solid transparent;background:transparent;overflow:hidden;transition:width .25s ease,flex-grow .25s ease,background .2s,border-color .2s,box-shadow .2s}
-.srch-box.open{margin-left:0;flex:1;width:auto;min-width:0;height:42px;background:rgba(255,255,255,.78);border-color:var(--line);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+.srch-box{margin-left:auto;display:flex;align-items:center;flex:0 0 auto;box-sizing:border-box;width:40px;height:40px;border-radius:999px;border:1px solid transparent;background:transparent;overflow:hidden;transition:width .25s ease,flex-grow .25s ease,background .2s,border-color .2s,box-shadow .2s}
+.srch-box.open{margin-left:0;flex:1 1 auto;width:auto;min-width:0;height:42px;background:rgba(255,255,255,.78);border-color:var(--line);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
 :root[data-theme="dark"] .srch-box.open{background:rgba(10,19,34,.7)}
 .srch-box input{width:0;min-width:0;opacity:0;padding:0;border:0;outline:none;background:transparent;font:inherit;font-size:16px;color:var(--ink);transition:opacity .2s}
 .srch-box input::placeholder{color:var(--mute)}
-.srch-box.open input{flex:1;opacity:1;padding:0 12px 0 8px}
-.search-fab{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,99,252,.35);transition:transform .25s ease,background .2s}
-.srch-box.open .search-fab{background:transparent;color:var(--ink);box-shadow:none;transform:rotate(360deg)}
+.srch-box.open input{flex:1;opacity:1;padding:0 12px 0 4px}
+.search-fab{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,99,252,.35);transition:transform .28s ease,background .2s,color .2s}
+.search-fab svg{transition:transform .28s ease}
+.srch-box.open .search-fab{background:transparent;color:var(--ink);box-shadow:none;transform:rotate(0deg)}
+.srch-box.open .search-fab svg{transform:rotate(360deg)}
 .nav-actions{display:flex;align-items:center;gap:8px;flex:none}
 .avatar{width:40px;height:40px;border-radius:50%;background:var(--chip);border:1px solid var(--gedge);font:600 13px "Kantumruy Pro",var(--f-d);display:grid;place-items:center;flex:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain}

@@ -69,7 +69,7 @@ export function TopBar(props: TopBarProps) {
 
   const openSearch = () => {
     props.onSearchFocus();
-    requestAnimationFrame(() => props.searchRef.current?.focus());
+    props.searchRef.current?.focus();
   };
 
   const searchActive = searching || Boolean(place);
@@ -77,7 +77,7 @@ export function TopBar(props: TopBarProps) {
   return (
     <div className="top" id="top" ref={props.topRef}>
       <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
-        <span className="nav-logo" id="sMark" hidden={searchActive}>
+        <span className={`nav-logo${searchActive ? ' collapsed' : ''}`} id="sMark" aria-hidden={searchActive}>
           <img src={`${import.meta.env.BASE_URL}chrok-mark.png`} alt="CHROK" width={28} height={36} />
         </span>
 
@@ -103,7 +103,6 @@ export function TopBar(props: TopBarProps) {
             ref={props.searchRef}
             type="search"
             autoComplete="off"
-            tabIndex={searchActive ? 0 : -1}
             aria-label={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
             placeholder={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
             value={place ? view.nameOf(view.resolve(state.cur as Ref)) : state.query}
