@@ -381,7 +381,7 @@ export function useDashboard() {
 
   useEffect(() => {
     setAccountOpen(false);
-  }, [state.view, state.lang]);
+  }, [state.view]);
 
   useEffect(() => {
     if (focusSearchTick > 0) searchRef.current?.focus();
@@ -689,11 +689,17 @@ export function useDashboard() {
       trackUserAction('toggle_layer', { layer: name, next: !stateRef.current.lay[name] }, HOME);
       dispatch({ type: 'toggleLayer', name });
     },
-    toggleLayerPanel: () => dispatch({ type: 'toggleLayerPanel' }),
+    toggleLayerPanel() {
+      if (!stateRef.current.showLay) setAccountOpen(false);
+      dispatch({ type: 'toggleLayerPanel' });
+    },
     closeLayerPanel: () => dispatch({ type: 'closeLayerPanel' }),
     toggleLayersShortcut() {
-      const { view } = stateRef.current;
-      if (view !== 'nav' && view !== 'search') dispatch({ type: 'toggleLayerPanel' });
+      const { view, showLay } = stateRef.current;
+      if (view !== 'nav' && view !== 'search') {
+        if (!showLay) setAccountOpen(false);
+        dispatch({ type: 'toggleLayerPanel' });
+      }
     },
     toggleSaved() {
       const { cur, saved } = stateRef.current;
@@ -761,7 +767,13 @@ export function useDashboard() {
       trackUserAction('toggle_liquid_glass', { next: !liquidGlass.enabled }, HOME);
       liquidGlass.toggle();
     },
-    toggleAccountMenu: () => setAccountOpen((open) => !open),
+    toggleAccountMenu() {
+      setAccountOpen((open) => {
+        const next = !open;
+        if (next && stateRef.current.showLay) dispatch({ type: 'closeLayerPanel' });
+        return next;
+      });
+    },
     closeAccountMenu(restoreFocus = false) {
       setAccountOpen(false);
       if (restoreFocus) queueMicrotask(() => profileButtonRef.current?.focus());
