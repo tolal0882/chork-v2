@@ -511,7 +511,9 @@ export function useDashboard() {
           };
           dispatch({ type: 'updateRoute', route: nextRoute });
           afterCommit(() => {
-            if (!wideNow()) sheet.setHeight(snap('dir', 1));
+            requestAnimationFrame(() => {
+              if (!wideNow()) sheet.setHeight(snap('dir', 1));
+            });
             if (refit) map()?.flyRoute(nextRoute);
           });
         };
@@ -536,7 +538,9 @@ export function useDashboard() {
       trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
       dispatch({ type: 'openPlace', ref, wide: wideNow() });
       afterCommit(() => {
-        if (!wideNow()) sheet.setHeight(snap('place', 1));
+        requestAnimationFrame(() => {
+          if (!wideNow()) sheet.setHeight(snap('place', 1));
+        });
         map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1);
       });
     },
@@ -562,9 +566,11 @@ export function useDashboard() {
       );
       const route = routeService.buildRoute(ref);
       dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
-      /* Fit tightly to DirectionsPanel content after React renders so there is zero blank space. */
+      /* Fit tightly to DirectionsPanel content after React lays out #top + #pane so there is zero blank space. */
       afterCommit(() => {
-        if (!wideNow()) sheet.setHeight(snap('dir', 1));
+        requestAnimationFrame(() => {
+          if (!wideNow()) sheet.setHeight(snap('dir', 1));
+        });
         map()?.flyRoute(route);
       });
       scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 1800, refit: false });

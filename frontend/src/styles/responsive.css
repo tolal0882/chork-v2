@@ -18,7 +18,8 @@
   .dir-row{grid-template-columns:34px 1fr 34px;gap:5px}
   .fields{gap:4px}
   .field{min-height:34px;padding:6px 10px;border-radius:10px;font-size:13px}
-  .mode{min-height:34px;padding:6px 10px;font-size:12px}
+  .modes{gap:3px;justify-content:space-between}
+  .mode{min-height:34px;padding:6px 8px;font-size:11.5px;gap:4px}
 
   .sheet{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));border-radius:22px 22px 0 0}
   .handle{min-height:32px;padding:6px 0}

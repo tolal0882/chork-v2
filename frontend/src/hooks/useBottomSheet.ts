@@ -22,23 +22,39 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
 
   const appHeight = () => appRef.current?.clientHeight || innerHeight;
 
-  /** Never let the phone sheet overlap the top search bar / category chips, and never stretch past its real content (no blank space). */
+  /** Measure the exact height of visible children inside #pane (never inflated by flex:1 blank space). */
+  const measureContentHeight = (): number | null => {
+    const sheetEl = document.getElementById('sheet');
+    const handleEl = document.getElementById('handle');
+    const paneEl = document.getElementById('pane');
+    if (!sheetEl || !handleEl || !paneEl || sheetEl.dataset.compact === 'true') return null;
+
+    const visible = (Array.from(paneEl.children) as HTMLElement[]).filter(
+      (el) => !el.hidden && getComputedStyle(el).display !== 'none',
+    );
+    if (!visible.length) return null;
+
+    const cs = getComputedStyle(paneEl);
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBot = parseFloat(cs.paddingBottom) || 0;
+    const gap = parseFloat(cs.rowGap || cs.gap) || 0;
+    const childrenH = visible.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0);
+    const totalGaps = gap * Math.max(0, visible.length - 1);
+    return Math.ceil(handleEl.getBoundingClientRect().height + padTop + childrenH + totalGaps + padBot + 4);
+  };
+
+  /** Never let the phone sheet overlap the top search/directions bar, and never stretch past its real content (zero blank space). */
   const maxAllowedHeight = useCallback(
     (includeContentCap: boolean): number => {
       const total = appHeight();
       const topEl = document.getElementById('top');
-      const topBottom = topEl ? topEl.getBoundingClientRect().bottom : 120;
-      const belowTop = Math.max(180, Math.floor(total - topBottom - 10));
+      const topBottom = topEl ? topEl.getBoundingClientRect().bottom : 80;
+      const belowTop = Math.max(160, Math.floor(total - topBottom - 10));
 
       if (!includeContentCap) return belowTop;
 
-      const sheetEl = document.getElementById('sheet');
-      const handleEl = document.getElementById('handle');
-      const paneEl = document.getElementById('pane');
-      if (sheetEl && handleEl && paneEl && sheetEl.dataset.compact !== 'true') {
-        const contentH = Math.ceil(handleEl.offsetHeight + paneEl.scrollHeight + 4);
-        if (contentH > 120) return Math.min(belowTop, contentH);
-      }
+      const contentH = measureContentHeight();
+      if (contentH !== null && contentH > 88) return Math.min(belowTop, contentH);
       return belowTop;
     },
     [appRef],
