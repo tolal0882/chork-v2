@@ -8,10 +8,10 @@ import type { AppState, Ref, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
 
 const MODE_ICONS: IconName[] = ['moto', 'car', 'tuk', 'walk'];
-const THEME_MODES: { id: ThemePref; label: string }[] = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Day' },
-  { id: 'dark', label: 'Night' },
+const THEME_MODES: { id: ThemePref; key: 'themeSystem' | 'themeDay' | 'themeNight' }[] = [
+  { id: 'system', key: 'themeSystem' },
+  { id: 'light', key: 'themeDay' },
+  { id: 'dark', key: 'themeNight' },
 ];
 const MAP_STYLES_SEG: { id: MapStyleId; label: 'styleMonsoon' | 'styleOsm'; full: 'styleMonsoon' | 'styleOsmFull' }[] = [
   { id: 'monsoon', label: 'styleMonsoon', full: 'styleMonsoon' },
@@ -106,8 +106,8 @@ export function TopBar(props: TopBarProps) {
           <button
             className="search-fab"
             type="button"
-            aria-label={searchActive ? 'Back' : copy.search}
-            title={searchActive ? 'Back' : copy.search}
+            aria-label={searchActive ? copy.back : copy.search}
+            title={searchActive ? copy.back : copy.search}
             onClick={searchActive ? props.onBack : openSearch}
           >
             {searchActive ? (
@@ -140,8 +140,8 @@ export function TopBar(props: TopBarProps) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={accountOpen}
-            aria-label="Menu"
-            title="Menu"
+            aria-label={copy.menu}
+            title={copy.menu}
             onClick={props.onToggleAccount}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -204,7 +204,7 @@ export function TopBar(props: TopBarProps) {
             onChange={(e) => props.onChangeLiquidGlassLevel(Number(e.target.value))}
           />
         </div>
-        <div className="theme-seg lang-seg" id="lang" role="group" aria-label="Language" data-lang={state.lang}>
+        <div className="theme-seg lang-seg" id="lang" role="group" aria-label={copy.language} data-lang={state.lang}>
           <span
             className="theme-seg-thumb"
             aria-hidden="true"
@@ -251,7 +251,7 @@ export function TopBar(props: TopBarProps) {
             >
               {m.id === 'light' && <Icon name="sun" />}
               {m.id === 'dark' && <Icon name="moon" />}
-              {m.label}
+              {copy[m.key]}
             </button>
           ))}
         </div>
@@ -324,7 +324,7 @@ function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEd
   return (
     <>
       <div className="dir-row">
-        <button className="ibtn" id="dBack" aria-label="Back" onClick={onBack}>
+        <button className="ibtn" id="dBack" aria-label={copy.back} onClick={onBack}>
           <Icon name="back" />
         </button>
         <div className="fields">
@@ -340,7 +340,7 @@ function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEd
             {view.nameOf(view.resolve(destination))}
           </button>
         </div>
-        <button className="ibtn" id="dSwap" aria-label="Swap" disabled>
+        <button className="ibtn" id="dSwap" aria-label={copy.swap} disabled>
           <Icon name="swap" />
         </button>
       </div>

@@ -63,7 +63,7 @@ export function updateFlood(map: MapLibreMap, { show, colors, spots, step, selec
   const features: GeoJSON.Feature[] = [];
   if (show) {
     spots.forEach((spot, index) => {
-      const depth = spot.d[step];
+      const depth = spot.d[step] ?? 0;
       const selected = selectedIndex === index;
       features.push(
         circleFeature(spot.p, Math.max(55, 48 + depth * 6.4), {

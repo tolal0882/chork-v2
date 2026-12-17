@@ -156,20 +156,59 @@ const HIDDEN_LAYER_IDS = new Set([
   'road_shield_us',
 ]);
 
+const STYLE_CACHE_KEY = 'chrok-ofm-liberty-v1';
+const STYLE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
 let baseStylePromise: Promise<StyleSpecification> | null = null;
 const styledCache: Partial<Record<ThemeName, StyleSpecification>> = {};
 
+function readCachedLibertyStyle(): { style: StyleSpecification; fresh: boolean } | null {
+  try {
+    const raw = localStorage.getItem(STYLE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; style?: StyleSpecification };
+    if (!parsed?.style || !Array.isArray(parsed.style.layers)) return null;
+    const fresh = typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt < STYLE_CACHE_TTL_MS;
+    return { style: parsed.style, fresh };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedLibertyStyle(style: StyleSpecification): void {
+  try {
+    localStorage.setItem(STYLE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), style }));
+  } catch {
+    /* ignore storage quota / private mode errors */
+  }
+}
+
+function fetchFreshLibertyStyle(): Promise<StyleSpecification> {
+  return fetch(MAP_STYLES.light)
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json() as Promise<StyleSpecification>;
+    })
+    .then((style) => {
+      writeCachedLibertyStyle(style);
+      return style;
+    });
+}
+
 function fetchBaseLibertyStyle(): Promise<StyleSpecification> {
   if (!baseStylePromise) {
-    baseStylePromise = fetch(MAP_STYLES.light)
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json() as Promise<StyleSpecification>;
-      })
-      .catch((error) => {
-        baseStylePromise = null;
-        throw error;
-      });
+    const cached = readCachedLibertyStyle();
+    if (cached) {
+      if (!cached.fresh) {
+        void fetchFreshLibertyStyle().catch(() => {});
+      }
+      baseStylePromise = Promise.resolve(cached.style);
+      return baseStylePromise;
+    }
+    baseStylePromise = fetchFreshLibertyStyle().catch((error) => {
+      baseStylePromise = null;
+      throw error;
+    });
   }
   return baseStylePromise;
 }

@@ -40,7 +40,7 @@ export function MapControls(props: MapControlsProps) {
   return (
     <>
       <div className="fab-r high" id="fabTop" hidden={searching} style={fabStyle}>
-        <button className="rb glass" id="layBtn" aria-label="Map layers" hidden={navigating} onClick={props.onToggleLayerPanel}>
+        <button className="rb glass" id="layBtn" aria-label={copy.layers} hidden={navigating} onClick={props.onToggleLayerPanel}>
           <Icon name="layers" />
         </button>
         <button
@@ -82,7 +82,7 @@ export function MapControls(props: MapControlsProps) {
         hidden={searching || navigating}
         style={props.hideFabs ? { opacity: 0, pointerEvents: 'none' } : undefined}
       >
-        <button className="rb glass" id="locate" aria-label="Show my location" onClick={props.onLocate}>
+        <button className="rb glass" id="locate" aria-label={copy.yourLoc} onClick={props.onLocate}>
           <Icon name="locate" />
         </button>
       </div>

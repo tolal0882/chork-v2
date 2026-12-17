@@ -19,7 +19,8 @@ interface PlacePanelProps {
   onSelectStep: (step: number) => void;
 }
 
-function nearestSpot(record: PlaceRecord): FloodSpot {
+function nearestSpot(record: PlaceRecord): FloodSpot | null {
+  if (!spots.length) return null;
   let best = spots[0];
   let bestDistance = Infinity;
   spots.forEach((spot) => {
@@ -39,12 +40,13 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
   const record = view.resolve(target);
   const kind = target.kind;
   const spot = kind === 's' ? (record as FloodSpot) : nearestSpot(record);
-  const level = levelOf(spot.d[step]);
+  const currentDepth = spot ? (spot.d[step] ?? 0) : 0;
+  const level = levelOf(currentDepth);
   const subtitle =
     kind === 'h' ? `${copy.type[(record as Shelter).ty]} · ${copy.open}` : kind === 's' ? copy.type.s : (record as Place).sub || copy.type.p;
   const isSaved = Boolean(saved[kind + target.i]);
   const alertOn = Boolean(alertsOn[target.i]);
-  const tallest = Math.max(45, ...spot.d);
+  const tallest = spot ? Math.max(45, ...spot.d) : 45;
 
   return (
     <>
@@ -56,7 +58,7 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
       </div>
       <span className="status" style={{ color: LEVEL_COLOR[level] }}>
         <i />
-        {kind === 's' ? `${spot.d[step]} cm · ${copy[level]}` : `${copy.nearRisk}: ${copy[level]}`}
+        {kind === 's' ? `${currentDepth} cm · ${copy[level]}` : `${copy.nearRisk}: ${copy[level]}`}
       </span>
       <div className="acts">
         {kind !== 's' ? (
@@ -85,25 +87,29 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
           {copy.share}
         </button>
       </div>
-      <div className="sec">
-        {copy.forecast} · {view.nameOf(spot)}
-      </div>
-      <div className="bars">
-        {spot.d.map((depth, i) => (
-          <div className="bar" key={i}>
-            <b>{depth}</b>
-            <span
-              style={{
-                height: `${Math.max(4, (depth / tallest) * 60)}px`,
-                background: LEVEL_COLOR[levelOf(depth)],
-                opacity: i === step ? 1 : 0.45,
-              }}
-            />
-            {i ? `+${i * 15}` : copy.now}
+      {spot && (
+        <>
+          <div className="sec">
+            {copy.forecast} · {view.nameOf(spot)}
           </div>
-        ))}
-      </div>
-      <ForecastSegment onSelect={onSelectStep} />
+          <div className="bars">
+            {spot.d.map((depth, i) => (
+              <div className="bar" key={i}>
+                <b>{depth}</b>
+                <span
+                  style={{
+                    height: `${Math.max(4, (depth / tallest) * 60)}px`,
+                    background: LEVEL_COLOR[levelOf(depth)],
+                    opacity: i === step ? 1 : 0.45,
+                  }}
+                />
+                {i ? `+${i * 15}` : copy.now}
+              </div>
+            ))}
+          </div>
+          <ForecastSegment onSelect={onSelectStep} />
+        </>
+      )}
     </>
   );
 }

@@ -26,6 +26,8 @@ export const ICONS = {
  right:'<path d="M6 20v-8a4 4 0 014-4h8M14 4l4 4-4 4"/>',
  left:'<path d="M18 20v-8a4 4 0 00-4-4H6M10 4L6 8l4 4"/>',
  slleft:'<path d="M15 20v-7L8 6M8 12V6h6"/>',
+ slright:'<path d="M9 20v-7l7-7M16 12V6h-6"/>',
+ uturn:'<path d="M17 20V10a5 5 0 00-10 0v6M3 12l4 4 4-4"/>',
  flag:'<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/>',

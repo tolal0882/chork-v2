@@ -50,11 +50,17 @@ export function useDashboard() {
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   const gpsWatchRef = useRef<number | null>(null);
+  const gpsGenRef = useRef(0);
+  const gpsStatusRef = useRef<'idle' | 'requesting' | 'active' | 'denied'>('idle');
+  gpsStatusRef.current = gpsStatus;
   const hasAutoCenteredRef = useRef(false);
   const compassActiveRef = useRef(false);
+  const detachCompassRef = useRef<(() => void) | null>(null);
   const lastRerouteTsRef = useRef(0);
   const routeReqRef = useRef(0);
   const routeDebounceRef = useRef<number | null>(null);
+  const routeHoldTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
 
   const copy = copyFor(state.lang);
@@ -145,7 +151,9 @@ export function useDashboard() {
         if (!active || !remote?.length) return;
         remote.forEach((item, idx) => {
           if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length >= 4) {
-            spots[idx].d = item.depths_cm;
+            const vals = item.depths_cm.slice(0, 5);
+            while (vals.length < 5) vals.push(vals[vals.length - 1] ?? 0);
+            spots[idx].d = vals;
           }
         });
         map()?.draw();
@@ -206,6 +214,11 @@ export function useDashboard() {
 
       window.addEventListener('deviceorientationabsolute', onAbsolute as EventListener, true);
       window.addEventListener('deviceorientation', onOrient, true);
+      detachCompassRef.current = () => {
+        window.removeEventListener('deviceorientationabsolute', onAbsolute as EventListener, true);
+        window.removeEventListener('deviceorientation', onOrient, true);
+        compassActiveRef.current = false;
+      };
     };
 
     const DevOrient = DeviceOrientationEvent as unknown as {
@@ -225,10 +238,12 @@ export function useDashboard() {
   /* ---------- real live GPS location & session tracking ---------- */
   const showToast = toast.show;
   const startGpsWatch = useCallback((flyOnFix: boolean, forceCenter = false) => {
+    const t = () => copyFor(stateRef.current.lang);
     if (!('geolocation' in navigator)) {
-      showToast('GPS is not supported on this browser.');
+      showToast(t().gpsUnsupported);
       return;
     }
+    const gen = ++gpsGenRef.current;
     setGpsStatus('requesting');
     if (gpsWatchRef.current !== null) {
       navigator.geolocation.clearWatch(gpsWatchRef.current);
@@ -240,6 +255,7 @@ export function useDashboard() {
     let lastTrackedTs = 0;
 
     const handleFix = (pos: GeolocationPosition) => {
+      if (!mountedRef.current || gen !== gpsGenRef.current) return;
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
       const accuracy = Math.round(pos.coords.accuracy || 0);
@@ -261,7 +277,7 @@ export function useDashboard() {
         if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
           hasAutoCenteredRef.current = true;
           map()?.flyTo([lat, lng], 0.85);
-          showToast(`Live GPS active (±${accuracy}m)`);
+          showToast(t().gpsActive(accuracy));
         }
 
         // Automatic off-route rerouting during active navigation if user takes a different street (> 45m off path)
@@ -273,9 +289,10 @@ export function useDashboard() {
             const nowMs = Date.now();
             if (offDist > 45 && nowMs - lastRerouteTsRef.current > 8_000) {
               lastRerouteTsRef.current = nowMs;
-              const dest = resolveRecord(liveState.cur).p;
+              const destRef = liveState.cur;
+              const dest = resolveRecord(destRef).p;
               const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[liveState.mode] ?? 'moto';
-              showToast('Off route · recalculating new path…');
+              showToast(t().offRoute);
               trackUserAction('auto_reroute', { off_route_m: Math.round(offDist), vehicle }, [lat, lng]);
               planLiveRoute({
                 origin_lat: lat,
@@ -285,18 +302,29 @@ export function useDashboard() {
                 vehicle,
                 step: liveState.T,
               }).then((opts) => {
-                if (!opts?.length || stateRef.current.view !== 'nav' || !stateRef.current.R) return;
-                const chosen = opts.find((o) => o.kind === stateRef.current.sel) ?? opts[0];
+                const curState = stateRef.current;
+                if (
+                  !mountedRef.current ||
+                  !opts?.length ||
+                  curState.view !== 'nav' ||
+                  !curState.R ||
+                  !curState.cur ||
+                  curState.cur.kind !== destRef.kind ||
+                  curState.cur.i !== destRef.i
+                ) {
+                  return;
+                }
+                const chosen = opts.find((o) => o.kind === curState.sel) ?? opts[0];
                 if (!chosen || chosen.coordinates.length < 2) return;
                 const coords = chosen.coordinates.map(([lo, la]) => [la, lo] as LatLng);
                 const updated: RouteModel = {
-                  ...stateRef.current.R,
-                  [stateRef.current.sel]: coords,
-                  ...(stateRef.current.sel === 'dry'
-                    ? { dk: chosen.distance_km, etaD: chosen.eta_min, congD: chosen.segment_congestion }
-                    : stateRef.current.sel === 'fast'
-                      ? { fk: chosen.distance_km, etaF: chosen.eta_min, congF: chosen.segment_congestion }
-                      : { ak: chosen.distance_km, etaA: chosen.eta_min, congA: chosen.segment_congestion }),
+                  ...curState.R,
+                  [curState.sel]: coords,
+                  ...(curState.sel === 'dry'
+                    ? { dk: chosen.distance_km, etaD: chosen.eta_min, waterD: chosen.max_water_cm, congD: chosen.segment_congestion }
+                    : curState.sel === 'fast'
+                      ? { fk: chosen.distance_km, etaF: chosen.eta_min, waterF: chosen.max_water_cm, congF: chosen.segment_congestion }
+                      : { ak: chosen.distance_km, etaA: chosen.eta_min, waterA: chosen.max_water_cm, congA: chosen.segment_congestion }),
                 };
                 nav.current = { path: pathOf(coords), progress: 0, arrived: false };
                 dispatch({ type: 'updateNavRoute', route: updated });
@@ -307,7 +335,7 @@ export function useDashboard() {
         }
       } else if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
         hasAutoCenteredRef.current = true;
-        showToast('GPS located outside Cambodia · showing Phnom Penh');
+        showToast(t().gpsOutside);
       }
 
       const now = Date.now();
@@ -325,14 +353,21 @@ export function useDashboard() {
     };
 
     const handleErr = (err: GeolocationPositionError) => {
+      if (!mountedRef.current || gen !== gpsGenRef.current) return;
+      /* Ignore a late getCurrentPosition timeout if watchPosition already locked a live fix. */
+      if (err.code !== 1 && gpsStatusRef.current === 'active') return;
       trackUserAction('gps_unavailable', { code: err.code, message: err.message }, HOME);
       if (err.code === 1) {
+        if (gpsWatchRef.current !== null) {
+          navigator.geolocation.clearWatch(gpsWatchRef.current);
+          gpsWatchRef.current = null;
+        }
         setGpsStatus('denied');
         setLocationPromptOpen(false);
-        showToast('Location blocked — allow Location in browser Settings, then tap Locate.');
+        showToast(t().gpsDenied);
       } else {
         setGpsStatus('idle');
-        showToast('Unable to lock GPS right now — tap Locate to retry.');
+        showToast(t().gpsRetry);
       }
     };
 
@@ -342,7 +377,7 @@ export function useDashboard() {
       timeout: 12_000,
       maximumAge: 3_000,
     });
-    gpsWatchRef.current = navigator.geolocation.watchPosition(handleFix, () => {}, {
+    gpsWatchRef.current = navigator.geolocation.watchPosition(handleFix, handleErr, {
       enableHighAccuracy: true,
       maximumAge: 5_000,
       timeout: 15_000,
@@ -379,10 +414,23 @@ export function useDashboard() {
       setLocationPromptOpen(true);
     }
 
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      gpsGenRef.current += 1;
       if (gpsWatchRef.current !== null) {
         navigator.geolocation.clearWatch(gpsWatchRef.current);
         gpsWatchRef.current = null;
+      }
+      detachCompassRef.current?.();
+      detachCompassRef.current = null;
+      if (routeDebounceRef.current !== null) {
+        window.clearTimeout(routeDebounceRef.current);
+        routeDebounceRef.current = null;
+      }
+      if (routeHoldTimerRef.current !== null) {
+        window.clearTimeout(routeHoldTimerRef.current);
+        routeHoldTimerRef.current = null;
       }
     };
   }, [startGpsWatch]);
@@ -565,7 +613,11 @@ export function useDashboard() {
           });
         };
         if (remaining > 0) {
-          window.setTimeout(commit, remaining);
+          if (routeHoldTimerRef.current !== null) window.clearTimeout(routeHoldTimerRef.current);
+          routeHoldTimerRef.current = window.setTimeout(() => {
+            routeHoldTimerRef.current = null;
+            commit();
+          }, remaining);
         } else {
           commit();
         }
@@ -581,6 +633,8 @@ export function useDashboard() {
 
   const commands = {
     openPlace(ref: Ref) {
+      routeReqRef.current++;
+      setStartingNav(false);
       const rec = resolveRecord(ref);
       trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
       dispatch({ type: 'openPlace', ref, wide: wideNow() });
@@ -611,6 +665,7 @@ export function useDashboard() {
         { dest: destRec.n, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto', step: stateRef.current.T },
         destRec.p,
       );
+      setStartingNav(false);
       const route: RouteModel = { ...routeService.buildRoute(ref), placeholder: true };
       dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
       /* Fit tightly to DirectionsPanel content after React lays out #top + #pane so there is zero blank space. */
@@ -632,7 +687,7 @@ export function useDashboard() {
         return;
       }
       if (!route || route.placeholder) return;
-      if (gpsStatus !== 'active') startGpsWatch(false);
+      if (gpsStatusRef.current !== 'active') startGpsWatch(false);
       startCompassWatch();
       trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
       nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
@@ -672,11 +727,14 @@ export function useDashboard() {
         vehicle,
         step: stepIndex,
       }).then((liveOptions) => {
-        if (reqId !== routeReqRef.current) return;
+        if (!mountedRef.current || reqId !== routeReqRef.current) return;
         setStartingNav(false);
         const finalRoute = mergeLiveRoute(baseRoute, liveOptions);
+        const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
+          ? 'dry'
+          : (finalRoute.availableKinds[0] ?? 'dry');
         dispatch({ type: 'openDirections', ref, route: finalRoute, wide: wideNow() });
-        commands.startNavigation(finalRoute, 'dry');
+        commandsRef.current.startNavigation(finalRoute, initialKind);
       });
     },
 
@@ -693,6 +751,14 @@ export function useDashboard() {
 
     back() {
       routeReqRef.current++;
+      if (routeDebounceRef.current !== null) {
+        window.clearTimeout(routeDebounceRef.current);
+        routeDebounceRef.current = null;
+      }
+      if (routeHoldTimerRef.current !== null) {
+        window.clearTimeout(routeHoldTimerRef.current);
+        routeHoldTimerRef.current = null;
+      }
       setRouteLoading(false);
       setStartingNav(false);
       const { view, cur } = stateRef.current;

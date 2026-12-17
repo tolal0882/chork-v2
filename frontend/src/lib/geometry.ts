@@ -65,3 +65,62 @@ export function routeMidpoint(coordinates: LatLng[]): LatLng {
   const b = path.pts[i] || a;
   return [a.lat + (b.lat - a.lat) * k, a.lng + (b.lng - a.lng) * k];
 }
+
+export type ManeuverKind = 'straight' | 'left' | 'right' | 'slleft' | 'slright' | 'uturn' | 'arrive';
+
+export interface RouteManeuver {
+  progress: number;
+  distMeters: number;
+  kind: ManeuverKind;
+}
+
+function bearingDeg(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.atan2((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180), b.lat - a.lat);
+  return ((rad * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * Extracts real turn-by-turn maneuvers directly from route polyline geometry
+ * so navigation instructions match the actual road path instead of static text.
+ */
+export function extractManeuvers(path: PathData): RouteManeuver[] {
+  const { pts, cum, total } = path;
+  if (pts.length < 2 || total <= 0) {
+    return [{ progress: 1, distMeters: Math.max(0, total), kind: 'arrive' }];
+  }
+
+  const maneuvers: RouteManeuver[] = [];
+  let lastDist = -1e9;
+  const MIN_GAP_M = 45;
+  const EDGE_MARGIN_M = 35;
+
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    const d = cum[i];
+    if (d < EDGE_MARGIN_M || total - d < EDGE_MARGIN_M) continue;
+    if (d - lastDist < MIN_GAP_M) continue;
+
+    /* Look ~25m behind and ~25m ahead to smooth tiny polyline jitters. */
+    let prev = i - 1;
+    while (prev > 0 && d - cum[prev] < 25) prev -= 1;
+    let next = i + 1;
+    while (next < pts.length - 1 && cum[next] - d < 25) next += 1;
+
+    const inBear = bearingDeg(pts[prev], pts[i]);
+    const outBear = bearingDeg(pts[i], pts[next]);
+    const turn = ((outBear - inBear + 540) % 360) - 180;
+    const absTurn = Math.abs(turn);
+
+    if (absTurn < 32) continue;
+
+    let kind: ManeuverKind;
+    if (absTurn >= 140) kind = 'uturn';
+    else if (absTurn >= 58) kind = turn > 0 ? 'right' : 'left';
+    else kind = turn > 0 ? 'slright' : 'slleft';
+
+    maneuvers.push({ progress: d / total, distMeters: d, kind });
+    lastDist = d;
+  }
+
+  maneuvers.push({ progress: 1, distMeters: total, kind: 'arrive' });
+  return maneuvers;
+}

@@ -14,7 +14,7 @@ import { createNavigationSim, type Rider } from './navigationSim';
 import { createRadar } from './radar';
 import { ensureRouteLayers } from './routeLayer';
 import { createScene } from './scene';
-import { ensureTrafficLayer, setTrafficVisibility } from './traffic';
+import { ensureTrafficLayer, setTrafficVisibility, stopLiveTrafficPolling } from './traffic';
 
 const STYLE_TIMEOUT_MS = 25000;
 
@@ -283,6 +283,7 @@ export function createMapController(env: MapEnv) {
   function destroy(): void {
     clearTimeout(watchdog);
     cancelAnimationFrame(frameHandle);
+    stopLiveTrafficPolling();
     detachZoomListeners?.();
     detachZoomListeners = null;
     resizeObserver?.disconnect();

@@ -22,19 +22,34 @@ interface SimOptions {
   onProgress: () => void;
 }
 
-/** Projects a real GPS coordinate onto the active route to compute true 0..1 progress. */
+/** Projects a real GPS coordinate continuously onto route segments to compute true 0..1 progress. */
 function projectProgressOnPath(path: PathData, pos: LatLng): number {
-  if (!path.pts.length || path.total <= 0) return 0;
-  let bestIdx = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < path.pts.length; i++) {
-    const d = distanceMeters(pos, [path.pts[i].lat, path.pts[i].lng]);
-    if (d < bestDist) {
-      bestDist = d;
-      bestIdx = i;
+  const { pts, cum, total } = path;
+  if (pts.length < 2 || total <= 0) return 0;
+  const cosLat = Math.cos((pos[0] * Math.PI) / 180);
+  const px = pos[1] * cosLat;
+  const py = pos[0];
+  let bestDistSq = Infinity;
+  let bestMeters = 0;
+
+  for (let i = 1; i < pts.length; i += 1) {
+    const ax = pts[i - 1].lng * cosLat;
+    const ay = pts[i - 1].lat;
+    const bx = pts[i].lng * cosLat;
+    const by = pts[i].lat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0;
+    const projX = ax + dx * t;
+    const projY = ay + dy * t;
+    const distSq = (px - projX) * (px - projX) + (py - projY) * (py - projY);
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestMeters = cum[i - 1] + (cum[i] - cum[i - 1]) * t;
     }
   }
-  return Math.max(0, Math.min(1, path.cum[bestIdx] / path.total));
+  return Math.max(0, Math.min(1, bestMeters / total));
 }
 
 /**

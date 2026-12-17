@@ -129,7 +129,7 @@ export function trackUserAction(
         lng: coords ? coords[1] : null,
         payload,
       }),
-    });
+    }).catch(() => {});
   } catch {
     /* Never block UI on telemetry errors. */
   }

@@ -1,12 +1,20 @@
-import type { RefObject } from 'react';
+import { useMemo, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
+import { extractManeuvers, type ManeuverKind } from '../../../lib/geometry';
 import { LIVE_HEADING, cardinalOf } from '../../../services/floodData';
 import type { AppState, NavRuntime } from '../../../types';
 import { useView } from '../ViewContext';
 
-const TURN_PROGRESS = [0, 0.18, 0.42, 0.68, 1];
-const TURN_ICONS: IconName[] = ['up', 'right', 'slleft', 'right', 'flag'];
+const MANEUVER_ICON: Record<ManeuverKind, IconName> = {
+  straight: 'up',
+  left: 'left',
+  right: 'right',
+  slleft: 'slleft',
+  slright: 'slright',
+  uturn: 'uturn',
+  arrive: 'flag',
+};
 
 interface NavHudProps {
   state: AppState;
@@ -22,17 +30,20 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
   const view = useView();
   const { copy } = view;
   const route = state.R;
+  const path = nav.current.path;
   const progress = nav.current.progress;
-  const active = state.view === 'nav' && Boolean(route) && Boolean(nav.current.path) && Boolean(state.cur);
+  const active = state.view === 'nav' && Boolean(route) && Boolean(path) && Boolean(state.cur);
+
+  const maneuvers = useMemo(() => (path ? extractManeuvers(path) : []), [path]);
 
   let instruction = null;
   let summary = null;
-  if (active && route && state.cur) {
-    const total = state.sel === 'fast' ? route.fk : state.sel === 'alt' ? route.ak : route.dk;
+  if (active && route && path && state.cur) {
+    const totalKm = state.sel === 'fast' ? route.fk : state.sel === 'alt' ? route.ak : route.dk;
     const remainingMin = Math.max(0, Math.round(view.eta(route, state.sel) * (1 - progress)));
     const destination = view.nameOf(view.resolve(state.cur));
     const facing = LIVE_HEADING.deg !== null ? ` · ${cardinalOf(LIVE_HEADING.deg)} ${Math.round(LIVE_HEADING.deg)}°` : '';
-    if (progress >= 1) {
+    if (nav.current.arrived) {
       instruction = (
         <div className="nt">
           <span className="ni">
@@ -46,31 +57,36 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
       );
       summary = { big: `0 ${copy.min}`, meta: view.clock(0) };
     } else {
-      let next = TURN_PROGRESS.findIndex((x) => x > progress);
-      if (next < 1) next = TURN_PROGRESS.length - 1;
-      const upcoming = Math.min(4, next);
-      const toNext = (TURN_PROGRESS[next] - progress) * total * 1000;
+      const idx = Math.max(0, maneuvers.findIndex((m) => m.progress > progress + 0.005));
+      const currentM = maneuvers[idx] ?? { progress: 1, distMeters: path.total, kind: 'arrive' as ManeuverKind };
+      const nextM = maneuvers[idx + 1];
+      const toNext = Math.max(0, currentM.distMeters - progress * path.total);
+      const label =
+        currentM.kind === 'arrive'
+          ? `${copy.turnArrive} ${destination}`
+          : copy.turns[currentM.kind];
+
       instruction = (
         <>
           <div className="nt">
             <span className="ni">
-              <Icon name={TURN_ICONS[upcoming]} />
+              <Icon name={MANEUVER_ICON[currentM.kind]} />
             </span>
             <div>
               <div className="dist">{view.formatMeters(toNext)}</div>
-              <div className="st">{upcoming === 4 ? `${copy.steps[4]} ${destination}` : copy.steps[upcoming]}</div>
+              <div className="st">{label}</div>
             </div>
           </div>
-          {upcoming < 4 && (
+          {nextM && (
             <div className="then">
-              {copy.then} <Icon name={TURN_ICONS[upcoming + 1]} />
+              {copy.then} <Icon name={MANEUVER_ICON[nextM.kind]} />
             </div>
           )}
         </>
       );
       summary = {
         big: `${remainingMin} ${copy.min}`,
-        meta: `${(total * (1 - progress)).toFixed(1)} ${copy.km} · ${view.clock(remainingMin)} ${copy.arr}${facing}`,
+        meta: `${(totalKm * (1 - progress)).toFixed(1)} ${copy.km} · ${view.clock(remainingMin)} ${copy.arr}${facing}`,
       };
     }
   }

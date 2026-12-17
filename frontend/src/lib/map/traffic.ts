@@ -39,13 +39,17 @@ function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
   });
 }
 
+export function stopLiveTrafficPolling(): void {
+  liveTrafficCtx = null;
+  if (liveTrafficTimer !== null) {
+    window.clearInterval(liveTrafficTimer);
+    liveTrafficTimer = null;
+  }
+}
+
 function setLiveTrafficPolling(map: MapLibreMap, step: number, active: boolean): void {
   if (!active) {
-    liveTrafficCtx = null;
-    if (liveTrafficTimer !== null) {
-      window.clearInterval(liveTrafficTimer);
-      liveTrafficTimer = null;
-    }
+    stopLiveTrafficPolling();
     return;
   }
   liveTrafficCtx = { map, step };
