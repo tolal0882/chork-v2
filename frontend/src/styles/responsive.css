@@ -37,7 +37,7 @@
   .layers .lay.trow{grid-column:1/-1}
 
   .spanel{top:calc(70px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));max-height:min(320px,calc(100dvh - 130px - var(--kb,0px)))}
-  .storm{left:max(10px,env(safe-area-inset-left,0px));max-width:calc(100vw - 20px)}
+  .storm{left:max(10px,env(safe-area-inset-left,0px));max-width:calc(100vw - 72px)}
   .storm .sic{width:32px;height:32px}
   .storm button{min-width:40px;padding-inline:5px}
   .attr{left:max(10px,env(safe-area-inset-left,0px))}
@@ -82,7 +82,7 @@
   .app[data-drawer="closed"] .spanel{left:max(12px,env(safe-area-inset-left,0px));width:min(420px,calc(100vw - 24px))}
 
   .fab-r{right:max(12px,env(safe-area-inset-right,0px));gap:7px}
-  .fab-r.high{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px) + 124px)}
+  .fab-r.high{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px) + 56px)}
   .fab-r.low{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .rb{width:44px;height:44px}
   .rb.dirb{width:50px;height:50px;border-radius:16px}
@@ -119,7 +119,7 @@
   .layers{right:calc(16px + env(safe-area-inset-right,0px) + 60px);top:calc(74px + env(safe-area-inset-top,0px));margin:0;width:min(360px,calc(100vw - var(--drawerW) - 124px))}
 
   .attr{left:var(--mapLeft);bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:min(200px,calc(100vw - var(--mapLeft) - 140px));transition:left .28s,bottom .28s}
-  .storm{left:var(--mapLeft);right:calc(96px + env(safe-area-inset-right,0px));margin-inline:auto;width:max-content;bottom:calc(56px + env(safe-area-inset-bottom,0px))}
+  .storm{left:var(--mapLeft);right:calc(96px + env(safe-area-inset-right,0px));margin-inline:auto;width:max-content;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
   .toast{left:calc(var(--mapLeft) + 24px);right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(86px + env(safe-area-inset-bottom,0px));margin-inline:auto;width:max-content;max-width:min(420px,calc(100vw - var(--mapLeft) - 160px));transform:none;transition:left .28s,bottom .28s,opacity .3s}
 
   .navtop{left:var(--railLeft);right:auto;top:calc(16px + env(safe-area-inset-top,0px));width:var(--drawerW)}

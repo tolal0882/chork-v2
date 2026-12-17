@@ -22,7 +22,6 @@ interface MapControlsProps {
   onToggleLayer: (name: LayerName) => void;
   onResetCompass: () => void;
   onLocate: () => void;
-  onDirections: () => void;
 }
 
 /** Right-hand buttons, the layers popover, and the map attribution. */
@@ -85,9 +84,6 @@ export function MapControls(props: MapControlsProps) {
       >
         <button className="rb glass" id="locate" aria-label="Show my location" onClick={props.onLocate}>
           <Icon name="locate" />
-        </button>
-        <button className="rb glass dirb" id="dirFab" aria-label="Directions" hidden={view !== 'explore'} onClick={props.onDirections}>
-          <Icon name="dir" />
         </button>
       </div>
     </>

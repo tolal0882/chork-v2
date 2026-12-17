@@ -89,7 +89,6 @@ export function MapPage() {
           onToggleLayer={commands.toggleLayer}
           onResetCompass={commands.resetCompass}
           onLocate={commands.locate}
-          onDirections={commands.openDestinationSearch}
         />
 
         <StormTimeline

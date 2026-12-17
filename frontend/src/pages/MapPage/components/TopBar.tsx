@@ -192,9 +192,35 @@ export function TopBar(props: TopBarProps) {
             {props.liquidGlass ? copy.glassOn : copy.glassOff}
           </span>
         </button>
-        <button type="button" className="profile-lang" id="lang" role="menuitem" onClick={props.onToggleLanguage}>
-          {state.lang === 'en' ? 'ភាសាខ្មែរ (KH)' : 'English (EN)'}
-        </button>
+        <div className="theme-seg lang-seg" id="lang" role="group" aria-label="Language" data-lang={state.lang}>
+          <span
+            className="theme-seg-thumb"
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${state.lang === 'km' ? 100 : 0}%)`,
+            }}
+          />
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={state.lang === 'en'}
+            onClick={() => {
+              if (state.lang !== 'en') props.onToggleLanguage();
+            }}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={state.lang === 'km'}
+            onClick={() => {
+              if (state.lang !== 'km') props.onToggleLanguage();
+            }}
+          >
+            ភាសាខ្មែរ
+          </button>
+        </div>
         <div className="theme-seg" role="group" aria-label={copy.mapTheme} data-mode={props.themePref}>
           <span
             className="theme-seg-thumb"
