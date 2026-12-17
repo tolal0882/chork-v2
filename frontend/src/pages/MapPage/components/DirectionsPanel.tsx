@@ -66,17 +66,19 @@ function RouteCard({
 /** The directions panel: forecast selector, dynamic 1-3 neural route cards, and Start. */
 export function DirectionsPanel({ route, selected, loading, onSelectRoute, onSelectStep, onStart }: DirectionsPanelProps) {
   const { copy } = useView();
+  const isInitialLoading = Boolean(route.placeholder);
+  const isBusy = Boolean(loading || isInitialLoading);
   const kinds = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
   return (
     <>
       <ForecastSegment onSelect={onSelectStep} />
-      {loading && <div className="route-loading">{copy.calculating}</div>}
-      {kinds.map((kind) => (
-        <RouteCard key={kind} route={route} kind={kind} selected={selected} loading={loading} onSelect={onSelectRoute} />
-      ))}
-      <button className="go" id="go" onClick={onStart}>
-        <Icon name="nav" />
-        {copy.start}
+      {!isInitialLoading &&
+        kinds.map((kind) => (
+          <RouteCard key={kind} route={route} kind={kind} selected={selected} loading={loading} onSelect={onSelectRoute} />
+        ))}
+      <button className={`go${isBusy ? ' is-loading' : ''}`} id="go" disabled={isBusy} onClick={onStart}>
+        {isBusy ? <span className="btn-spin" aria-hidden="true" /> : <Icon name="nav" />}
+        {isBusy ? copy.calculating : copy.start}
       </button>
       <div className="note">{copy.demo}</div>
     </>

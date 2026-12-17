@@ -10,6 +10,7 @@ interface PlacePanelProps {
   target: Ref;
   saved: Record<string, boolean>;
   alertsOn: Record<number, boolean>;
+  starting?: boolean;
   onDirections: () => void;
   onStart: () => void;
   onSave: () => void;
@@ -32,7 +33,7 @@ function nearestSpot(record: PlaceRecord): FloodSpot {
 }
 
 /** Place detail: title, flood status, actions, and the 4-step depth forecast. */
-export function PlacePanel({ target, saved, alertsOn, onDirections, onStart, onSave, onAlert, onShare, onSelectStep }: PlacePanelProps) {
+export function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep }: PlacePanelProps) {
   const view = useView();
   const { copy, step } = view;
   const record = view.resolve(target);
@@ -64,9 +65,9 @@ export function PlacePanel({ target, saved, alertsOn, onDirections, onStart, onS
               <Icon name="dir" style={{ color: '#fff' }} />
               {copy.dir}
             </button>
-            <button className="act" id="pStart" onClick={onStart}>
-              <Icon name="nav" />
-              {copy.start}
+            <button className={`act${starting ? ' is-loading' : ''}`} id="pStart" disabled={starting} onClick={onStart}>
+              {starting ? <span className="btn-spin dark" aria-hidden="true" /> : <Icon name="nav" />}
+              {starting ? copy.calculating : copy.start}
             </button>
           </>
         ) : (

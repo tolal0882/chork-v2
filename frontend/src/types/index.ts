@@ -64,6 +64,8 @@ export interface RouteModel extends RouteSet {
   waterD?: number;
   waterF?: number;
   waterA?: number;
+  /** True while the initial live road route is still being fetched (suppresses placeholder map line). */
+  placeholder?: boolean;
 }
 
 export interface PathData {

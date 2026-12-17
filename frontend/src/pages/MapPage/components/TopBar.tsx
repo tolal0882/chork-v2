@@ -302,17 +302,17 @@ function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEd
       </div>
       <div className="modes">
         {MODE_ICONS.map((icon, index) => {
-          const minutes = view.eta(route, 'dry', index);
+          const minutes = route.placeholder ? null : view.eta(route, 'dry', index);
           return (
             <button
               key={icon}
               className="mode"
               aria-pressed={mode === index}
-              aria-label={`${copy.modes[index]}, ${minutes} ${copy.min}`}
+              aria-label={minutes !== null ? `${copy.modes[index]}, ${minutes} ${copy.min}` : copy.modes[index]}
               onClick={() => onSelectMode(index)}
             >
               <Icon name={icon} />
-              {minutes} {copy.min}
+              {minutes !== null ? `${minutes} ${copy.min}` : '—'}
             </button>
           );
         })}

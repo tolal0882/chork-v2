@@ -96,7 +96,7 @@ export function updateRoutes(map: MapLibreMap, { routesOn, route, view, selected
   const activeFeatures: GeoJSON.Feature[] = [];
   const altFeatures: GeoJSON.Feature[] = [];
 
-  if (routesOn && route) {
+  if (routesOn && route && !route.placeholder) {
     const available = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
     const kinds: RouteKind[] = view === 'dir' ? available : [selected];
     kinds.forEach((kind) => {

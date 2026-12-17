@@ -120,6 +120,7 @@ export function MapPage() {
               target={state.cur}
               saved={state.saved}
               alertsOn={state.alertsOn}
+              starting={dash.startingNav}
               onDirections={() => commands.openDirections()}
               onStart={commands.startFromPlace}
               onSave={commands.toggleSaved}

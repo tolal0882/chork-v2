@@ -111,6 +111,10 @@
 .route .rn{font-weight:700}
 .route .m{font-size:12px;color:var(--mute)}
 .go{display:flex;justify-content:center;align-items:center;gap:8px;border-radius:999px;padding:15px;min-height:52px;font:700 15px var(--f-d);background:var(--brand);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px -8px color-mix(in srgb,var(--brand) 80%,transparent)}
+.go:disabled,.act:disabled{opacity:.78;cursor:wait}
+.btn-spin{width:16px;height:16px;border-radius:50%;border:2.2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:chrokSpin .75s linear infinite;flex:none}
+.btn-spin.dark{border-color:color-mix(in srgb,var(--brand) 25%,transparent);border-top-color:var(--brand)}
+@keyframes chrokSpin{to{transform:rotate(360deg)}}
 .note{font-size:11px;color:var(--mute);text-align:center}
 
 /* search dropdown (stays on current page below nav bar) */

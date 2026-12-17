@@ -44,6 +44,7 @@ export function useDashboard() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [focusSearchTick, setFocusSearchTick] = useState(0);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [startingNav, setStartingNav] = useState(false);
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   const gpsWatchRef = useRef<number | null>(null);
@@ -437,6 +438,51 @@ export function useDashboard() {
   const snap = (view: View, index: number) => sheet.snapPoints(view)[index];
   const wideNow = () => viewport.isWide();
 
+  const mergeLiveRoute = (
+    currentBase: RouteModel,
+    liveOptions: Awaited<ReturnType<typeof planLiveRoute>>,
+  ): RouteModel => {
+    if (!liveOptions?.length) return { ...currentBase, placeholder: false };
+    const dryOpt = liveOptions.find((o) => o.kind === 'dry');
+    const fastOpt = liveOptions.find((o) => o.kind === 'fast');
+    const altOpt = liveOptions.find((o) => o.kind === 'alt');
+    const availableKinds: RouteKind[] = liveOptions
+      .filter((o) => o.coordinates.length >= 2)
+      .map((o) => o.kind);
+    return {
+      ...currentBase,
+      placeholder: false,
+      availableKinds: availableKinds.length ? availableKinds : ['dry'],
+      ...(dryOpt && dryOpt.coordinates.length >= 2
+        ? {
+            dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
+            dk: dryOpt.distance_km,
+            congD: dryOpt.segment_congestion,
+            etaD: dryOpt.eta_min,
+            waterD: dryOpt.max_water_cm,
+          }
+        : {}),
+      ...(fastOpt && fastOpt.coordinates.length >= 2
+        ? {
+            fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
+            fk: fastOpt.distance_km,
+            congF: fastOpt.segment_congestion,
+            etaF: fastOpt.eta_min,
+            waterF: fastOpt.max_water_cm,
+          }
+        : {}),
+      ...(altOpt && altOpt.coordinates.length >= 2
+        ? {
+            alt: altOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
+            ak: altOpt.distance_km,
+            congA: altOpt.segment_congestion,
+            etaA: altOpt.eta_min,
+            waterA: altOpt.max_water_cm,
+          }
+        : {}),
+    };
+  };
+
   const scheduleLiveRoute = (
     targetRef: Ref,
     baseRoute: RouteModel,
@@ -444,7 +490,7 @@ export function useDashboard() {
     stepIndex: number,
     opts: { debounceMs?: number; holdMs?: number; refit?: boolean } = {},
   ) => {
-    const { debounceMs = 0, holdMs = 1500, refit = false } = opts;
+    const { debounceMs = 0, holdMs = 0, refit = false } = opts;
     if (routeDebounceRef.current !== null) {
       window.clearTimeout(routeDebounceRef.current);
       routeDebounceRef.current = null;
@@ -470,45 +516,9 @@ export function useDashboard() {
         const commit = () => {
           if (reqId !== routeReqRef.current) return;
           setRouteLoading(false);
-          if (!liveOptions?.length || stateRef.current.view !== 'dir') return;
+          if (stateRef.current.view !== 'dir') return;
           const currentBase = stateRef.current.R ?? baseRoute;
-          const dryOpt = liveOptions.find((o) => o.kind === 'dry');
-          const fastOpt = liveOptions.find((o) => o.kind === 'fast');
-          const altOpt = liveOptions.find((o) => o.kind === 'alt');
-          const availableKinds: RouteKind[] = liveOptions
-            .filter((o) => o.coordinates.length >= 2)
-            .map((o) => o.kind);
-          const nextRoute: RouteModel = {
-            ...currentBase,
-            availableKinds: availableKinds.length ? availableKinds : ['dry'],
-            ...(dryOpt && dryOpt.coordinates.length >= 2
-              ? {
-                  dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
-                  dk: dryOpt.distance_km,
-                  congD: dryOpt.segment_congestion,
-                  etaD: dryOpt.eta_min,
-                  waterD: dryOpt.max_water_cm,
-                }
-              : {}),
-            ...(fastOpt && fastOpt.coordinates.length >= 2
-              ? {
-                  fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
-                  fk: fastOpt.distance_km,
-                  congF: fastOpt.segment_congestion,
-                  etaF: fastOpt.eta_min,
-                  waterF: fastOpt.max_water_cm,
-                }
-              : {}),
-            ...(altOpt && altOpt.coordinates.length >= 2
-              ? {
-                  alt: altOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
-                  ak: altOpt.distance_km,
-                  congA: altOpt.segment_congestion,
-                  etaA: altOpt.eta_min,
-                  waterA: altOpt.max_water_cm,
-                }
-              : {}),
-          };
+          const nextRoute = mergeLiveRoute(currentBase, liveOptions);
           dispatch({ type: 'updateRoute', route: nextRoute });
           afterCommit(() => {
             requestAnimationFrame(() => {
@@ -564,16 +574,15 @@ export function useDashboard() {
         { dest: destRec.n, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto', step: stateRef.current.T },
         destRec.p,
       );
-      const route = routeService.buildRoute(ref);
+      const route: RouteModel = { ...routeService.buildRoute(ref), placeholder: true };
       dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
       /* Fit tightly to DirectionsPanel content after React lays out #top + #pane so there is zero blank space. */
       afterCommit(() => {
         requestAnimationFrame(() => {
           if (!wideNow()) sheet.setHeight(snap('dir', 1));
         });
-        map()?.flyRoute(route);
       });
-      scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 1800, refit: false });
+      scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 0, refit: true });
       return route;
     },
 
@@ -585,7 +594,7 @@ export function useDashboard() {
         toast.show(copy.mapUnavailable);
         return;
       }
-      if (!route) return;
+      if (!route || route.placeholder) return;
       if (gpsStatus !== 'active') startGpsWatch(false);
       startCompassWatch();
       trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
@@ -595,8 +604,41 @@ export function useDashboard() {
     },
 
     startFromPlace() {
-      const route = commands.openDirections();
-      if (route) commands.startNavigation(route, 'dry');
+      const ref = stateRef.current.cur ?? DEFAULT_TARGET;
+      const destRec = resolveRecord(ref);
+      if (distanceMeters(HOME, destRec.p) < 60) {
+        toast.show(copy.yourLoc);
+        return;
+      }
+      if (!map()?.init()) {
+        toast.show(copy.mapUnavailable);
+        return;
+      }
+      if (routeDebounceRef.current !== null) {
+        window.clearTimeout(routeDebounceRef.current);
+        routeDebounceRef.current = null;
+      }
+      const reqId = ++routeReqRef.current;
+      const modeIndex = stateRef.current.mode;
+      const stepIndex = stateRef.current.T;
+      const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[modeIndex] ?? 'moto';
+      const baseRoute = routeService.buildRoute(ref);
+      setStartingNav(true);
+      trackUserAction('plan_route', { dest: destRec.n, vehicle, step: stepIndex }, destRec.p);
+      planLiveRoute({
+        origin_lat: HOME[0],
+        origin_lng: HOME[1],
+        dest_lat: destRec.p[0],
+        dest_lng: destRec.p[1],
+        vehicle,
+        step: stepIndex,
+      }).then((liveOptions) => {
+        if (reqId !== routeReqRef.current) return;
+        setStartingNav(false);
+        const finalRoute = mergeLiveRoute(baseRoute, liveOptions);
+        dispatch({ type: 'openDirections', ref, route: finalRoute, wide: wideNow() });
+        commands.startNavigation(finalRoute, 'dry');
+      });
     },
 
     exitNavigation() {
@@ -611,6 +653,9 @@ export function useDashboard() {
     },
 
     back() {
+      routeReqRef.current++;
+      setRouteLoading(false);
+      setStartingNav(false);
       const { view, cur } = stateRef.current;
       if (view === 'nav') {
         commands.exitNavigation();
@@ -855,6 +900,7 @@ export function useDashboard() {
     routeLoading,
     searchRef,
     sheet,
+    startingNav,
     state,
     theme,
     toast,
