@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Icon } from '../../../components/Icon';
 import { FORECAST_STEPS, STORM_COLORS } from '../../../lib/floodRisk';
 import { useView } from '../ViewContext';
@@ -9,11 +9,12 @@ interface StormTimelineProps {
   onSelect: (step: number) => void;
 }
 
-/** The floating "Now / +15m / +30m / +45m / +60m" forecast scrubber with smooth swipe support. */
+/** The floating "Now / +15m / +30m / +45m / +60m" forecast scrubber with smooth swipe & compact toggle. */
 export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
   const { copy, step } = useView();
   const segRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const [compact, setCompact] = useState(false);
 
   const pickFromClientX = (clientX: number) => {
     const el = segRef.current;
@@ -41,45 +42,59 @@ export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
 
   return (
     <div
-      className={`storm glass${stow ? ' stow' : ''}`}
+      className={`storm glass${stow ? ' stow' : ''}${compact ? ' compact' : ''}`}
       id="storm"
       role="group"
       aria-label={copy.storm}
       hidden={hidden}
       style={{ '--sc': STORM_COLORS[step] ?? STORM_COLORS[0] } as CSSProperties}
     >
-      <span className="sic" id="stormIco" aria-hidden="true">
-        <Icon name="cloud" />
-      </span>
-      <div
-        className="ss"
-        id="stormSeg"
-        ref={segRef}
-        style={{ touchAction: 'none', position: 'relative' }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+      <button
+        type="button"
+        className="sic"
+        id="stormIco"
+        aria-expanded={!compact}
+        aria-label={compact ? 'Expand forecast timeline' : 'Compact forecast timeline'}
+        title={compact ? 'Expand forecast timeline' : 'Compact forecast timeline'}
+        onClick={() => setCompact((v) => !v)}
       >
-        <span
-          className="ss-thumb"
-          aria-hidden="true"
-          style={{
-            width: `${100 / FORECAST_STEPS.length}%`,
-            transform: `translateX(${step * 100}%)`,
-          }}
-        />
-        {FORECAST_STEPS.map((i) => (
-          <button
-            key={i}
-            aria-pressed={i === step}
-            aria-label={i ? `+${i * 15} ${copy.min}` : copy.now}
-            onClick={() => onSelect(i)}
-          >
-            {i ? `+${i * 15}m` : copy.now}
-          </button>
-        ))}
-      </div>
+        <Icon name="cloud" />
+      </button>
+      {compact ? (
+        <button type="button" className="storm-compact-lbl" onClick={() => setCompact(false)}>
+          {step ? `+${step * 15}m` : copy.rainSoon}
+        </button>
+      ) : (
+        <div
+          className="ss"
+          id="stormSeg"
+          ref={segRef}
+          style={{ touchAction: 'none', position: 'relative' }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <span
+            className="ss-thumb"
+            aria-hidden="true"
+            style={{
+              width: `${100 / FORECAST_STEPS.length}%`,
+              transform: `translateX(${step * 100}%)`,
+            }}
+          />
+          {FORECAST_STEPS.map((i) => (
+            <button
+              key={i}
+              aria-pressed={i === step}
+              aria-label={i ? `+${i * 15} ${copy.min}` : copy.now}
+              onClick={() => onSelect(i)}
+            >
+              {i ? `+${i * 15}m` : copy.now}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

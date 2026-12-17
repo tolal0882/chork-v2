@@ -4,6 +4,7 @@ import { useView } from '../ViewContext';
 interface SheetProps {
   hidden: boolean;
   dragging: boolean;
+  compact?: boolean;
   drawerOpen: boolean;
   handleProps: HTMLAttributes<HTMLDivElement>;
   onToggleDrawer: () => void;
@@ -11,11 +12,11 @@ interface SheetProps {
 }
 
 /** The bottom sheet on phones and the left drawer on tablet and desktop. */
-export function Sheet({ hidden, dragging, drawerOpen, handleProps, onToggleDrawer, children }: SheetProps) {
+export function Sheet({ hidden, dragging, compact = false, drawerOpen, handleProps, onToggleDrawer, children }: SheetProps) {
   const { copy } = useView();
   const label = drawerOpen ? copy.collapse : copy.expand;
   return (
-    <div className={`sheet glass${dragging ? ' drag' : ''}`} id="sheet" hidden={hidden}>
+    <div className={`sheet glass${dragging ? ' drag' : ''}`} id="sheet" data-compact={compact ? 'true' : 'false'} hidden={hidden}>
       <div className="handle" id="handle" {...handleProps}>
         <i />
         <button

@@ -26,15 +26,15 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
     (view: View): number[] => {
       const height = appRef.current?.clientHeight ?? 0;
       const short = height < 520 && !wide;
-      if (view === 'explore') return short ? [96, 110, Math.round(height * 0.82)] : [150, height * 0.46, height * 0.88];
-      return view === 'dir' ? [height * 0.4, height * 0.72] : [height * 0.44, height * 0.8];
+      if (view === 'explore') return short ? [88, 110, Math.round(height * 0.82)] : [104, height * 0.46, height * 0.88];
+      return view === 'dir' ? [height * 0.38, height * 0.72] : [height * 0.44, height * 0.8];
     },
     [appRef, wide],
   );
 
   const setHeight = useCallback(
     (requested: number) => {
-      const px = Math.max(96, Math.min(appHeight() * 0.9, requested));
+      const px = Math.max(88, Math.min(appHeight() * 0.9, requested));
       heightRef.current = px;
       setSheetPx(px);
     },
@@ -44,6 +44,7 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
   const height = appHeight();
   /* The wide layout is a vertical drawer: never hide the map controls or the
      forecast pill because of a stale phone height. */
+  const isCompact = !wide && sheetPx > 0 && sheetPx <= 126;
   const hideFabs = !wide && sheetPx > height * 0.62;
   const stowStorm = !wide && sheetPx > height * 0.56;
 
@@ -86,6 +87,7 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
     dragging,
     handleProps,
     hideFabs,
+    isCompact,
     setHeight,
     sheetHeightRef: heightRef,
     sheetPx,

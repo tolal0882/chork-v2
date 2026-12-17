@@ -18,19 +18,24 @@
 .avatar{width:40px;height:40px;border-radius:50%;background:var(--chip);border:1px solid var(--gedge);font:600 13px "Kantumruy Pro",var(--f-d);display:grid;place-items:center;flex:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain}
 .chips::-webkit-scrollbar{display:none}
-.chip{display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:999px;padding:10px 15px;min-height:44px;font-weight:600;font-size:13px}
-.chip svg.i{width:16px;height:16px}
+.chip{display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:999px;padding:10px 15px;min-height:44px;font-weight:600;font-size:13px;transition:padding .26s cubic-bezier(.22,1,.36,1),gap .26s cubic-bezier(.22,1,.36,1),background-color .2s,border-color .2s,color .2s}
+.chip svg.i{width:16px;height:16px;flex:none}
+.chip-lbl{display:inline-block;overflow:hidden;white-space:nowrap;transition:max-width .28s cubic-bezier(.22,1,.36,1),opacity .22s ease}
+.chip.chip-expand:not([aria-pressed="true"]){gap:0;padding:0;width:44px;justify-content:center;flex:none}
+.chip.chip-expand:not([aria-pressed="true"]) .chip-lbl{max-width:0;opacity:0}
+.chip.chip-expand[aria-pressed="true"] .chip-lbl{max-width:140px;opacity:1}
 .chip[aria-pressed=true]{background:#e3edff;color:#0047b8;border-color:#e3edff}
 :root[data-theme="dark"] .chip[aria-pressed=true]{background:var(--brand);color:#fff;border-color:transparent}
-.dir-top{border-radius:22px;padding:10px 10px 8px;display:flex;flex-direction:column;gap:8px}
-.dir-row{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px}
-.fields{display:flex;flex-direction:column;gap:6px}
-.field{display:flex;align-items:center;gap:10px;background:var(--chip);border-radius:12px;padding:10px 12px;min-height:44px;font-weight:500;text-align:left;width:100%}
-.field .d{width:10px;height:10px;border-radius:50%;flex:none}
+.dir-top{border-radius:20px;padding:8px 10px 7px;display:flex;flex-direction:column;gap:6px;box-sizing:border-box;width:100%}
+.dir-row{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:6px}
+.fields{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field{display:flex;align-items:center;gap:9px;background:var(--chip);border-radius:11px;padding:7px 11px;min-height:36px;font-weight:500;font-size:13.5px;text-align:left;width:100%;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field .d{width:9px;height:9px;border-radius:50%;flex:none}
 .modes{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
-.mode{display:flex;align-items:center;gap:6px;padding:10px 14px;min-height:44px;border-radius:999px;font-weight:600;font-size:13px;color:var(--mute);white-space:nowrap}
+.mode{display:flex;align-items:center;gap:5px;padding:6px 11px;min-height:36px;border-radius:999px;font-weight:600;font-size:12.5px;color:var(--mute);white-space:nowrap}
+.mode svg.i{width:17px;height:17px}
 .mode[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 22%,transparent);color:var(--brand)}
-.ibtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.ibtn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
 
 /* floating buttons */
 .fab-r{position:absolute;z-index:4;right:max(12px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px;align-items:flex-end;transition:bottom .3s,opacity .2s}
@@ -58,8 +63,10 @@
 .attr a{color:inherit;text-decoration:none;pointer-events:auto}
 
 /* sheet */
-.sheet{position:absolute;z-index:5;left:6px;right:6px;bottom:0;height:var(--sheetH);border-radius:26px 26px 0 0;display:flex;flex-direction:column;transition:height .32s cubic-bezier(.2,.8,.2,1);border-bottom:0}
+.sheet{position:absolute;z-index:5;left:6px;right:6px;bottom:0;height:var(--sheetH);border-radius:26px 26px 0 0;display:flex;flex-direction:column;transition:height .32s cubic-bezier(.2,.8,.2,1);border-bottom:0;overflow:hidden}
 .sheet.drag{transition:none}
+.sheet[data-compact="true"] .pane{overflow:hidden;padding-top:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));gap:0}
+.sheet[data-compact="true"] .pane > :not(.rain){display:none}
 .handle{position:relative;min-height:44px;padding:10px 0;display:grid;place-items:center;cursor:grab;touch-action:none;box-sizing:border-box}
 .handle i{width:38px;height:5px;border-radius:3px;background:var(--mute);opacity:.5}
 .drawer-tog{display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;place-items:center;color:var(--mute)}
@@ -124,8 +131,10 @@
 /* storm forecast scrubber — sits in the gap between the attribution line and
    the toast, never on top of either one. */
 .storm{position:absolute;z-index:7;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(var(--sheetH) + 50px);display:flex;align-items:center;gap:6px;padding:5px 6px 5px 5px;border-radius:999px;transition:left .28s,bottom .32s cubic-bezier(.2,.8,.2,1),opacity .2s}
-.storm .sic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--sc,var(--brand));background:color-mix(in srgb,var(--sc,var(--brand)) 20%,transparent);transition:color .3s,background .3s}
+.storm .sic{width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--sc,var(--brand));background:color-mix(in srgb,var(--sc,var(--brand)) 20%,transparent);transition:color .3s,background .3s}
 .storm .sic svg.i{width:18px;height:18px}
+.storm.compact{padding:5px 12px 5px 5px;gap:8px}
+.storm .storm-compact-lbl{min-width:0;min-height:34px;padding:0 2px;font:600 12.5px var(--f-d);color:var(--ink);white-space:nowrap}
 .storm .ss{display:flex;gap:2px}
 .storm button{min-width:46px;min-height:44px;padding:0 7px;border-radius:999px;display:grid;place-items:center;font:600 12px var(--f-d);color:var(--mute);font-variant-numeric:tabular-nums;transition:background .22s,color .22s}
 .storm button[aria-pressed=true]{background:var(--sc,var(--brand));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
