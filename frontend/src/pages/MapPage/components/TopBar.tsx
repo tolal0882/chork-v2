@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
+import type { ThemePref } from '../../../hooks/useTheme';
+import { MAP_ATTRIBUTION } from '../../../lib/map/constants';
 import type { AppState, Ref, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
 
 const MODE_ICONS: IconName[] = ['moto', 'car', 'tuk', 'walk'];
+const THEME_MODES: { id: ThemePref; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Day' },
+  { id: 'dark', label: 'Night' },
+];
 
 interface TopBarProps {
   state: AppState;
@@ -13,13 +20,13 @@ interface TopBarProps {
   searchRef: RefObject<HTMLInputElement | null>;
   profileButtonRef: RefObject<HTMLButtonElement | null>;
   accountOpen: boolean;
-  isDark: boolean;
+  themePref: ThemePref;
   liquidGlass: boolean;
   onBack: () => void;
   onSearchFocus: () => void;
   onQueryChange: (query: string) => void;
   onToggleLanguage: () => void;
-  onToggleTheme: () => void;
+  onSelectThemeMode: (mode: ThemePref) => void;
   onToggleLiquidGlass: () => void;
   onToggleAccount: () => void;
   onCloseAccount: () => void;
@@ -168,17 +175,6 @@ export function TopBar(props: TopBarProps) {
         )}
         <button
           type="button"
-          className="profile-lang"
-          id="themeBtn"
-          role="menuitem"
-          aria-pressed={props.isDark}
-          onClick={props.onToggleTheme}
-        >
-          <Icon name={props.isDark ? 'sun' : 'moon'} />
-          {props.isDark ? copy.themeToLight : copy.themeToDark}
-        </button>
-        <button
-          type="button"
           className="profile-lang profile-switch"
           id="glassBtn"
           role="menuitemcheckbox"
@@ -199,9 +195,32 @@ export function TopBar(props: TopBarProps) {
         <button type="button" className="profile-lang" id="lang" role="menuitem" onClick={props.onToggleLanguage}>
           {state.lang === 'en' ? 'ភាសាខ្មែរ (KH)' : 'English (EN)'}
         </button>
+        <div className="theme-seg" role="group" aria-label={copy.mapTheme} data-mode={props.themePref}>
+          <span
+            className="theme-seg-thumb"
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${THEME_MODES.findIndex((m) => m.id === props.themePref) * 100}%)`,
+            }}
+          />
+          {THEME_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={props.themePref === m.id}
+              onClick={() => props.onSelectThemeMode(m.id)}
+            >
+              {m.id === 'light' && <Icon name="sun" />}
+              {m.id === 'dark' && <Icon name="moon" />}
+              {m.label}
+            </button>
+          ))}
+        </div>
         <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
           {copy.logout}
         </button>
+        <div className="menu-credits" dangerouslySetInnerHTML={{ __html: MAP_ATTRIBUTION }} />
       </div>
 
       <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={state.view !== 'dir'}>

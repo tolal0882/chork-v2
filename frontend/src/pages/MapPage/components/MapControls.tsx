@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react';
 import { Icon } from '../../../components/Icon';
 import { COMPASS_SVG } from '../../../components/icons';
 import type { IconName } from '../../../components/icons';
-import { MAP_ATTRIBUTION } from '../../../lib/map/constants';
 import type { AppState, LayerName } from '../../../types';
 import { useView } from '../ViewContext';
 
@@ -91,8 +90,6 @@ export function MapControls(props: MapControlsProps) {
           <Icon name="dir" />
         </button>
       </div>
-
-      <div className="attr" id="attr" hidden={navigating || props.mapFailed} dangerouslySetInnerHTML={{ __html: MAP_ATTRIBUTION }} />
     </>
   );
 }

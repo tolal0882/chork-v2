@@ -58,13 +58,13 @@ export function MapPage() {
           searchRef={dash.searchRef}
           profileButtonRef={dash.profileButtonRef}
           accountOpen={dash.accountOpen}
-          isDark={dash.theme.isDark}
+          themePref={dash.theme.pref}
           liquidGlass={dash.liquidGlass.enabled}
           onBack={commands.back}
           onSearchFocus={commands.searchFocused}
           onQueryChange={commands.setQuery}
           onToggleLanguage={commands.toggleLanguage}
-          onToggleTheme={commands.toggleTheme}
+          onSelectThemeMode={commands.setThemeMode}
           onToggleLiquidGlass={commands.toggleLiquidGlass}
           onToggleAccount={commands.toggleAccountMenu}
           onCloseAccount={() => commands.closeAccountMenu(false)}

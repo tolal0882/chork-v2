@@ -25,8 +25,14 @@
 /* Apply the saved theme before first paint. No saved choice means the OS decides. */
 (function () {
   try {
-    var saved = localStorage.getItem('chrok-theme');
-    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    var saved = localStorage.getItem('chrok-theme') || 'system';
+    if (saved === 'light' || saved === 'dark') {
+      document.documentElement.dataset.themePref = saved;
+      document.documentElement.dataset.theme = saved;
+    } else {
+      document.documentElement.dataset.themePref = 'system';
+      document.documentElement.dataset.theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
     var savedGlass = localStorage.getItem('chrok-glass');
     if (savedGlass === 'on' || savedGlass === 'off') {
       document.documentElement.dataset.glass = savedGlass;

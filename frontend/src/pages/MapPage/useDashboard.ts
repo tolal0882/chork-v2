@@ -11,7 +11,7 @@ import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/
 import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useLiquidGlass } from '../../hooks/useLiquidGlass';
-import { useTheme } from '../../hooks/useTheme';
+import { useTheme, type ThemePref } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
 import { useViewport } from '../../hooks/useViewport';
 import type { Lang, LatLng, LayerName, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel, View } from '../../types';
@@ -602,8 +602,12 @@ export function useDashboard() {
     exitNavigation() {
       nav.current = { path: null, progress: 0, arrived: false };
       dispatch({ type: 'exitNavigation', wide: wideNow() });
-      sheet.setHeight(snap('dir', 1));
-      afterCommit(() => map()?.flyRoute(stateRef.current.R));
+      afterCommit(() => {
+        requestAnimationFrame(() => {
+          if (!wideNow()) sheet.setHeight(snap('dir', 1));
+        });
+        map()?.flyRoute(stateRef.current.R);
+      });
     },
 
     back() {
@@ -614,11 +618,19 @@ export function useDashboard() {
       }
       dispatch({ type: 'back', wide: wideNow() });
       if (view === 'dir' && cur && cur.kind !== 'p') {
-        sheet.setHeight(snap('place', 0));
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!wideNow()) sheet.setHeight(snap('place', 1));
+          });
+        });
         return;
       }
-      sheet.setHeight(snap('explore', 1));
-      afterCommit(() => map()?.home());
+      afterCommit(() => {
+        requestAnimationFrame(() => {
+          if (!wideNow()) sheet.setHeight(snap('explore', 1));
+        });
+        map()?.home();
+      });
     },
 
     openSearch() {
@@ -741,6 +753,10 @@ export function useDashboard() {
     install: promptInstall,
     resetCompass: () => map()?.resetCompass(),
     toggleTheme: theme.toggle,
+    setThemeMode(mode: ThemePref) {
+      trackUserAction('set_theme_mode', { mode }, HOME);
+      theme.setMode(mode);
+    },
     toggleLiquidGlass() {
       trackUserAction('toggle_liquid_glass', { next: !liquidGlass.enabled }, HOME);
       liquidGlass.toggle();

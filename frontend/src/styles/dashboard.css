@@ -94,7 +94,7 @@
 .row .t{font-weight:600;display:block}
 .row .m{font-size:12px;color:var(--mute)}
 .row .r{margin-left:auto;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
-.acts{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.acts{position:sticky;top:0;z-index:2;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:6px 0 8px;margin:-4px 0 2px;background:var(--gsolid);border-radius:14px}
 .act{display:flex;align-items:center;gap:6px;border-radius:999px;padding:10px 16px;min-height:40px;font-weight:600;font-size:13px;white-space:nowrap;border:1px solid var(--gedge);background:var(--chip);transition:background .2s,color .2s}
 .act.pri{background:var(--brand);color:#fff;border-color:transparent}
 .act svg.i{width:17px;height:17px}
@@ -190,6 +190,13 @@
 :root[data-glass="off"] .nt{background:#0E7A52;-webkit-backdrop-filter:none;backdrop-filter:none}
 .profile-menu .profile-lang svg.i{width:16px;height:16px}
 .profile-menu #profileLogout{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:13px;border:1px solid color-mix(in srgb,var(--crimson) 40%,var(--line));background:color-mix(in srgb,var(--crimson) 10%,var(--chip));color:var(--crimson);font-weight:700}
+.theme-seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);padding:3px;border-radius:13px;background:var(--chip);border:1px solid var(--gedge)}
+.theme-seg-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 3);border-radius:10px;background:var(--brand);box-shadow:0 3px 10px color-mix(in srgb,var(--brand) 35%,transparent);transition:transform .26s cubic-bezier(.22,1,.36,1);z-index:0;pointer-events:none}
+.theme-seg button{position:relative;z-index:1;min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--mute);border-radius:10px;transition:color .2s ease}
+.theme-seg button svg.i{width:13px;height:13px}
+.theme-seg button[aria-checked="true"]{color:#fff}
+.menu-credits{padding:4px 4px 0;font-size:10px;line-height:1.4;color:var(--mute);text-align:center;opacity:.85}
+.menu-credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 /* Smooth duration swipe, vehicle switching, and 3-route transitions */
 #stormTint{transition:opacity .38s cubic-bezier(.22,1,.36,1)}
