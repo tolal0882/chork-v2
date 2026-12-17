@@ -27,6 +27,8 @@
   try {
     var saved = localStorage.getItem('chrok-theme');
     if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    var savedGlass = localStorage.getItem('chrok-glass');
+    document.documentElement.dataset.glass = savedGlass === 'off' ? 'off' : 'on';
   } catch (e) {}
 })();
 </script>

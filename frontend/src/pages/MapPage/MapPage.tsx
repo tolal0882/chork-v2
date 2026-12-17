@@ -29,7 +29,10 @@ export function MapPage() {
     if (!document.documentElement.dataset.theme) {
       document.documentElement.dataset.theme = dash.theme.theme;
     }
-  }, [dash.theme.theme]);
+    if (!document.documentElement.dataset.glass) {
+      document.documentElement.dataset.glass = dash.liquidGlass.enabled ? 'on' : 'off';
+    }
+  }, [dash.theme.theme, dash.liquidGlass.enabled]);
   const searching = view === 'search';
   const navigating = view === 'nav';
 
@@ -56,11 +59,13 @@ export function MapPage() {
           profileButtonRef={dash.profileButtonRef}
           accountOpen={dash.accountOpen}
           isDark={dash.theme.isDark}
+          liquidGlass={dash.liquidGlass.enabled}
           onBack={commands.back}
           onSearchFocus={commands.searchFocused}
           onQueryChange={commands.setQuery}
           onToggleLanguage={commands.toggleLanguage}
           onToggleTheme={commands.toggleTheme}
+          onToggleLiquidGlass={commands.toggleLiquidGlass}
           onToggleAccount={commands.toggleAccountMenu}
           onCloseAccount={() => commands.closeAccountMenu(false)}
           onLogout={commands.logout}

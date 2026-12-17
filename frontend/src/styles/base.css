@@ -13,6 +13,10 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .glass{position:relative;background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(210%);backdrop-filter:blur(16px) saturate(210%);border:1px solid var(--gedge);box-shadow:0 14px 36px var(--gsh),inset 1px 1px 0 var(--ghi),inset -1px -1px 0 var(--ghi2),inset 0 0 22px var(--ginner);isolation:isolate}
 .glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 30%,transparent 60%,rgba(255,255,255,.06))}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.glass{background:var(--gsolid)}}
+:root[data-glass="off"] .glass{background:var(--gsolid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line);box-shadow:0 8px 24px rgba(15,27,51,.14)}
+:root[data-glass="off"][data-theme="light"] .glass{background:#ffffff}
+:root[data-glass="off"][data-theme="dark"] .glass{background:#111c30}
+:root[data-glass="off"] .glass::before{display:none}
 #map{position:absolute;inset:0;z-index:0;background:var(--bg);touch-action:none}
 .maplibregl-map{font:inherit;color:var(--ink);background:var(--bg)}
 .maplibregl-canvas{outline:none}

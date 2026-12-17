@@ -10,6 +10,7 @@ import { authService } from '../../services/authService';
 import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/apiClient';
 import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
+import { useLiquidGlass } from '../../hooks/useLiquidGlass';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
 import { useViewport } from '../../hooks/useViewport';
@@ -57,6 +58,7 @@ export function useDashboard() {
   const nameOf = useCallback((record: PlaceRecord) => nameInLanguage(stateRef.current.lang, record), []);
   const toast = useToast();
   const theme = useTheme();
+  const liquidGlass = useLiquidGlass();
   const themeRef = useRef(theme.theme);
   themeRef.current = theme.theme;
   const viewport = useViewport(appRef, topRef);
@@ -726,6 +728,10 @@ export function useDashboard() {
     install: promptInstall,
     resetCompass: () => map()?.resetCompass(),
     toggleTheme: theme.toggle,
+    toggleLiquidGlass() {
+      trackUserAction('toggle_liquid_glass', { next: !liquidGlass.enabled }, HOME);
+      liquidGlass.toggle();
+    },
     toggleAccountMenu: () => setAccountOpen((open) => !open),
     closeAccountMenu(restoreFocus = false) {
       setAccountOpen(false);
@@ -798,6 +804,7 @@ export function useDashboard() {
     dirTopRef,
     gpsStatus,
     installAvailable,
+    liquidGlass,
     locationPromptOpen,
     mapElementRef,
     mapFailed,
