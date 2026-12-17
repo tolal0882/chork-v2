@@ -3,6 +3,7 @@ import { stormMessage } from '../../components/stormMessage';
 import { clockText, copyFor, formatDistance, nameOf as nameInLanguage } from '../../i18n';
 import { distanceMeters, distanceToPathMeters, pathOf } from '../../lib/geometry';
 import { createMapController, type MapController } from '../../lib/map/mapController';
+import type { MapStyleId } from '../../lib/map/customStyle';
 import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
@@ -11,6 +12,7 @@ import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/
 import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useLiquidGlass } from '../../hooks/useLiquidGlass';
+import { useMapStyle } from '../../hooks/useMapStyle';
 import { useTheme, type ThemePref } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
 import { useViewport } from '../../hooks/useViewport';
@@ -59,9 +61,12 @@ export function useDashboard() {
   const nameOf = useCallback((record: PlaceRecord) => nameInLanguage(stateRef.current.lang, record), []);
   const toast = useToast();
   const theme = useTheme();
+  const mapStyle = useMapStyle();
   const liquidGlass = useLiquidGlass();
   const themeRef = useRef(theme.theme);
   themeRef.current = theme.theme;
+  const mapStyleRef = useRef(mapStyle.style);
+  mapStyleRef.current = mapStyle.style;
   const viewport = useViewport(appRef, topRef);
   const routeService = useMemo(
     () => createRouteService({ home: HOME, routes: ROUTES, floodSpots: spots, resolve: resolveRecord }),
@@ -86,6 +91,7 @@ export function useDashboard() {
       getNav: () => nav.current,
       getContainer: () => mapElementRef.current,
       getTheme: () => themeRef.current,
+      getMapStyle: () => mapStyleRef.current,
       copy: () => copyFor(stateRef.current.lang),
       nameOf,
       resolve: resolveRecord,
@@ -383,7 +389,7 @@ export function useDashboard() {
 
   useEffect(() => {
     map()?.syncTheme();
-  }, [theme.theme]);
+  }, [theme.theme, mapStyle.style]);
 
   useEffect(() => {
     map()?.draw();
@@ -841,6 +847,10 @@ export function useDashboard() {
       trackUserAction('set_theme_mode', { mode }, HOME);
       theme.setMode(mode);
     },
+    setMapStyle(next: MapStyleId) {
+      trackUserAction('set_map_style', { style: next }, HOME);
+      mapStyle.setStyle(next);
+    },
     setLiquidGlassLevel(level: number) {
       liquidGlass.setLevel(level);
     },
@@ -930,6 +940,7 @@ export function useDashboard() {
     locationPromptOpen,
     mapElementRef,
     mapFailed,
+    mapStyle,
     nav,
     navTick,
     profileButtonRef,

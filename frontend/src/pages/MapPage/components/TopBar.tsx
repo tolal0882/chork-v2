@@ -3,6 +3,7 @@ import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import type { ThemePref } from '../../../hooks/useTheme';
 import { MAP_ATTRIBUTION } from '../../../lib/map/constants';
+import type { MapStyleId } from '../../../lib/map/customStyle';
 import type { AppState, Ref, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
 
@@ -11,6 +12,10 @@ const THEME_MODES: { id: ThemePref; label: string }[] = [
   { id: 'system', label: 'System' },
   { id: 'light', label: 'Day' },
   { id: 'dark', label: 'Night' },
+];
+const MAP_STYLES_SEG: { id: MapStyleId; label: 'styleMonsoon' | 'styleOsm'; full: 'styleMonsoon' | 'styleOsmFull' }[] = [
+  { id: 'monsoon', label: 'styleMonsoon', full: 'styleMonsoon' },
+  { id: 'osm', label: 'styleOsm', full: 'styleOsmFull' },
 ];
 
 interface TopBarProps {
@@ -21,12 +26,14 @@ interface TopBarProps {
   profileButtonRef: RefObject<HTMLButtonElement | null>;
   accountOpen: boolean;
   themePref: ThemePref;
+  mapStyle: MapStyleId;
   liquidGlassLevel: number;
   onBack: () => void;
   onSearchFocus: () => void;
   onQueryChange: (query: string) => void;
   onToggleLanguage: () => void;
   onSelectThemeMode: (mode: ThemePref) => void;
+  onSelectMapStyle: (style: MapStyleId) => void;
   onChangeLiquidGlassLevel: (level: number) => void;
   onToggleAccount: () => void;
   onCloseAccount: () => void;
@@ -247,6 +254,38 @@ export function TopBar(props: TopBarProps) {
               {m.label}
             </button>
           ))}
+        </div>
+        <div className="glass-slider-card style-seg-card" id="mapStyleMenu">
+          <div className="glass-slider-head">
+            <span className="profile-switch-label">
+              <Icon name="layers" />
+              {copy.mapStyle}
+            </span>
+            <span className="profile-sub-tag">
+              {copy[MAP_STYLES_SEG.find((s) => s.id === props.mapStyle)?.full ?? 'styleMonsoon']}
+            </span>
+          </div>
+          <div className="theme-seg lang-seg style-seg" role="group" aria-label={copy.mapStyle} data-style={props.mapStyle}>
+            <span
+              className="theme-seg-thumb"
+              aria-hidden="true"
+              style={{
+                transform: `translateX(${props.mapStyle === 'osm' ? 100 : 0}%)`,
+              }}
+            />
+            {MAP_STYLES_SEG.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={props.mapStyle === s.id}
+                title={copy[s.full]}
+                onClick={() => props.onSelectMapStyle(s.id)}
+              >
+                {copy[s.label]}
+              </button>
+            ))}
+          </div>
         </div>
         <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
           {copy.logout}

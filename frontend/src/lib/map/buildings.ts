@@ -11,7 +11,7 @@ const darkColor = (): ExpressionSpecification => [
 ];
 const lightColor = (): ExpressionSpecification => [
   'interpolate', ['linear'], heightExpression(),
-  0, '#DCE2EA', 40, '#CBD4E1', 120, '#B8C5D6',
+  0, '#DCE3EE', 40, '#C8D3E3', 120, '#B2C2D8',
 ];
 
 const buildingPaint = (theme: ThemeName) => ({
@@ -88,7 +88,7 @@ export function ensureBuildings(map: MapLibreMap, theme: ThemeName, visible: boo
   const paint = buildingPaint(theme);
   extrusions.forEach((layer) => {
     try {
-      if (theme === 'dark') map.setPaintProperty(layer.id, 'fill-extrusion-color', paint['fill-extrusion-color']);
+      map.setPaintProperty(layer.id, 'fill-extrusion-color', paint['fill-extrusion-color']);
       map.setPaintProperty(layer.id, 'fill-extrusion-height', paint['fill-extrusion-height']);
       map.setPaintProperty(layer.id, 'fill-extrusion-base', paint['fill-extrusion-base']);
       map.setPaintProperty(layer.id, 'fill-extrusion-opacity', paint['fill-extrusion-opacity']);

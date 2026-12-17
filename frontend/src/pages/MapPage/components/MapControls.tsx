@@ -5,8 +5,8 @@ import type { IconName } from '../../../components/icons';
 import type { AppState, LayerName } from '../../../types';
 import { useView } from '../ViewContext';
 
-const LAYER_ROWS: [LayerName, IconName, 'lFlood' | 'lShelters' | 'lPlaces' | 'l3d' | 'lRadar'][] = [
-  ['flood', 'drop', 'lFlood'],
+const LAYER_ROWS: [LayerName, IconName, 'lTrafficShort' | 'lShelters' | 'lPlaces' | 'l3d' | 'lRadar'][] = [
+  ['traffic', 'car', 'lTrafficShort'],
   ['shelters', 'shelter', 'lShelters'],
   ['places', 'pin', 'lPlaces'],
   ['b3d', 'cube', 'l3d'],
@@ -56,13 +56,13 @@ export function MapControls(props: MapControlsProps) {
 
       <div className="layers glass" id="layers" hidden={!state.showLay} style={layersStyle}>
         <h3>{copy.layers}</h3>
-        <button className="lay trow" aria-pressed={state.lay.traffic} aria-label={copy.lTraffic} onClick={() => props.onToggleLayer('traffic')}>
+        <button className="lay trow" aria-pressed={state.lay.flood} aria-label={copy.lFlood} onClick={() => props.onToggleLayer('flood')}>
           <span className="sq">
-            <Icon name="car" />
+            <Icon name="drop" />
           </span>
           <span className="tx">
-            {copy.lTraffic}
-            <small>{copy.lTrafficSub}</small>
+            {copy.lFlood}
+            <small>{copy.lFloodSub}</small>
           </span>
           <span className="sw" aria-hidden="true" />
         </button>

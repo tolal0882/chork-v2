@@ -6,7 +6,8 @@ import type { AppState, Layout, LatLng, NavRuntime, PlaceRecord, Ref, RouteKind,
 import type { RouteService } from '../routeService';
 import { ensureBuildings, setBuildingVisibility } from './buildings';
 import { createCamera } from './camera';
-import { HOME_CAMERA, MAP_BOUNDS, MAP_STYLES, supportsWebGL, type ThemeName } from './constants';
+import { HOME_CAMERA, MAP_BOUNDS, supportsWebGL, type ThemeName } from './constants';
+import { getChrokMapStyle, MAP_LIGHTS, type MapStyleId } from './customStyle';
 import { ensureFloodLayers } from './floodLayer';
 import { createMarkerManager } from './markers';
 import { createNavigationSim, type Rider } from './navigationSim';
@@ -22,6 +23,7 @@ export interface MapEnv {
   getNav: () => NavRuntime;
   getContainer: () => HTMLElement | null;
   getTheme: () => ThemeName;
+  getMapStyle: () => MapStyleId;
   copy: () => Copy;
   nameOf: (record: PlaceRecord) => string;
   resolve: (ref: Ref) => PlaceRecord;
@@ -46,6 +48,8 @@ export function createMapController(env: MapEnv) {
   let ready = false;
   let failed = false;
   let baseTheme: ThemeName | null = null;
+  let baseMapStyle: MapStyleId | null = null;
+  let styleRequestId = 0;
   let watchdog = 0;
   let frameHandle = 0;
   let resizeObserver: ResizeObserver | null = null;
@@ -110,9 +114,17 @@ export function createMapController(env: MapEnv) {
   }
 
   function onStyleLoad(): void {
-    if (!map || !baseTheme) return;
+    if (!map || !baseTheme || !baseMapStyle) return;
+    if (!map.getSource('openmaptiles')) return;
     clearTimeout(watchdog);
     const { lay, T } = env.getState();
+    if (baseMapStyle !== 'osm') {
+      try {
+        map.setLight(MAP_LIGHTS[baseTheme]);
+      } catch {
+        /* ignore */
+      }
+    }
     radar.reset();
     ensureBuildings(map, baseTheme, lay.b3d);
     radar.ensureLayer(map, T);
@@ -123,6 +135,18 @@ export function createMapController(env: MapEnv) {
     setBuildingVisibility(map, lay.b3d);
     draw();
     updateCompass();
+  }
+
+  function applyThemeStyle(styleId: MapStyleId, theme: ThemeName): void {
+    const reqId = ++styleRequestId;
+    void getChrokMapStyle(styleId, theme).then((resolved) => {
+      if (!map || reqId !== styleRequestId || baseMapStyle !== styleId || baseTheme !== theme) return;
+      try {
+        map.setStyle(resolved, { diff: false });
+      } catch (error) {
+        console.warn('[Chrok] style apply failed:', error instanceof Error ? error.message : error);
+      }
+    });
   }
 
   function init(): boolean {
@@ -137,10 +161,21 @@ export function createMapController(env: MapEnv) {
       return false;
     }
     baseTheme = env.getTheme();
+    baseMapStyle = env.getMapStyle();
     try {
       map = new maplibregl.Map({
         container: element,
-        style: MAP_STYLES[baseTheme],
+        style: {
+          version: 8,
+          sources: {},
+          layers: [
+            {
+              id: 'background',
+              type: 'background',
+              paint: { 'background-color': baseTheme === 'dark' ? '#091220' : '#ECF1F7' },
+            },
+          ],
+        },
         ...HOME_CAMERA,
         center: [...HOME_CAMERA.center] as [number, number],
         antialias: true,
@@ -161,6 +196,7 @@ export function createMapController(env: MapEnv) {
     }
     const instance = map;
     instance.on('style.load', onStyleLoad);
+    applyThemeStyle(baseMapStyle, baseTheme);
     instance.on('error', (event) => {
       if (event?.error) console.warn('[Chrok] MapLibre:', event.error.message || event.error);
     });
@@ -205,19 +241,17 @@ export function createMapController(env: MapEnv) {
     return true;
   }
 
-  /** Swap the basemap when the effective theme changed. */
+  /** Swap the basemap when the effective theme or map style changed. */
   function syncTheme(): void {
     if (!map) return;
-    const wanted = env.getTheme();
-    if (wanted === baseTheme) return;
-    baseTheme = wanted;
+    const wantedTheme = env.getTheme();
+    const wantedStyle = env.getMapStyle();
+    if (wantedTheme === baseTheme && wantedStyle === baseMapStyle) return;
+    baseTheme = wantedTheme;
+    baseMapStyle = wantedStyle;
     ready = false;
     radar.reset();
-    try {
-      map.setStyle(MAP_STYLES[wanted], { diff: false });
-    } catch (error) {
-      console.warn('[Chrok] style swap failed:', error instanceof Error ? error.message : error);
-    }
+    applyThemeStyle(wantedStyle, wantedTheme);
   }
 
   function destroy(): void {
