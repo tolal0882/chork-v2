@@ -124,6 +124,10 @@
 
 /* search dropdown (stays on current page below nav bar) */
 .spanel{position:absolute;z-index:9;top:calc(72px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));max-height:min(360px,calc(100dvh - 140px - var(--kb,0px)));padding:12px 14px;border-radius:20px;overflow-y:auto;overscroll-behavior:contain}
+.spanel-cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 0 10px;margin:0 0 4px;overscroll-behavior-x:contain}
+.spanel-cats::-webkit-scrollbar{display:none}
+.spanel-cat{flex:none;padding:6px 12px;min-height:32px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--gedge);background:var(--chip);color:var(--ink);white-space:nowrap;transition:background-color .2s,color .2s,border-color .2s}
+.spanel-cat[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:transparent}
 
 /* navigation */
 .navtop{position:absolute;z-index:6;top:calc(8px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px}

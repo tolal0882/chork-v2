@@ -8,8 +8,9 @@ import { getPreference, setPreference } from '../../lib/platform/preferences';
 import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
-import { fetchFloodSpots, planLiveRoute, trackUserAction } from '../../services/apiClient';
-import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, spots } from '../../services/floodData';
+import { fetchFloodSpots, fetchRainNowcast, planLiveRoute, trackUserAction } from '../../services/apiClient';
+import { setLiveWeather } from '../../lib/map/constants';
+import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, setLiveMotion, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useLiquidGlass } from '../../hooks/useLiquidGlass';
 import { useMapStyle } from '../../hooks/useMapStyle';
@@ -147,6 +148,15 @@ export function useDashboard() {
   useEffect(() => {
     let active = true;
     const refreshLive = () => {
+      fetchRainNowcast().then((rain) => {
+        if (!active || !rain) return;
+        setLiveWeather({
+          windSpeedKmh: rain.wind_speed_kmh,
+          windDirDeg: rain.wind_direction_deg,
+          cloudCoverPct: rain.cloud_cover_pct,
+          stepsMmPerHr: rain.steps_mm_per_hr,
+        });
+      });
       fetchFloodSpots().then((remote) => {
         if (!active || !remote?.length) return;
         remote.forEach((item, idx) => {
@@ -190,8 +200,8 @@ export function useDashboard() {
           filteredHeading = compensated;
         } else {
           const delta = ((compensated - filteredHeading + 540) % 360) - 180;
-          if (Math.abs(delta) < 1.0) return;
-          filteredHeading = (filteredHeading + delta * 0.22 + 360) % 360;
+          if (Math.abs(delta) < 2.5) return;
+          filteredHeading = (filteredHeading + delta * 0.14 + 360) % 360;
         }
         setLiveHeading(filteredHeading, 'compass');
       };
@@ -252,6 +262,7 @@ export function useDashboard() {
 
     let firstFix = true;
     let lastTrackedPos: LatLng | null = null;
+    let lastCoursePt: LatLng | null = null;
     let lastTrackedTs = 0;
 
     const handleFix = (pos: GeolocationPosition) => {
@@ -259,9 +270,11 @@ export function useDashboard() {
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
       const accuracy = Math.round(pos.coords.accuracy || 0);
+      const speedMps = Math.max(0, pos.coords.speed ?? 0);
       const inside = isInPhnomPenh(lat, lng);
       setGpsStatus('active');
       setLocationPromptOpen(false);
+      setLiveMotion(speedMps, accuracy);
       try {
         sessionStorage.setItem('chrok-gps-choice', 'granted');
       } catch {
@@ -271,9 +284,27 @@ export function useDashboard() {
       if (inside) {
         const wasUnset = !hasLiveGpsRef.current;
         hasLiveGpsRef.current = true;
-        setHomeLocation([lat, lng]);
-        if (typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading) && (pos.coords.speed ?? 0) > 1.2) {
+        const driftFromHome = distanceMeters(HOME, [lat, lng]);
+        const jitterFloor = Math.max(3.5, Math.min(12, accuracy * 0.25));
+        // Suppress stopped-at-red-light GPS drift jitter when speed < 1.2 m/s
+        if (firstFix || forceCenter || speedMps >= 1.2 || driftFromHome >= jitterFloor) {
+          setHomeLocation([lat, lng]);
+        }
+
+        if (typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading) && speedMps >= 1.5) {
           setLiveHeading(pos.coords.heading, 'gps');
+          lastCoursePt = [lat, lng];
+        } else if (lastCoursePt && accuracy <= 35) {
+          const distSinceCourse = distanceMeters(lastCoursePt, [lat, lng]);
+          if (distSinceCourse >= 8) {
+            const dLat = lat - lastCoursePt[0];
+            const dLng = (lng - lastCoursePt[1]) * Math.cos((lat * Math.PI) / 180);
+            const course = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
+            setLiveHeading(course, 'gps');
+            lastCoursePt = [lat, lng];
+          }
+        } else {
+          lastCoursePt = [lat, lng];
         }
         map()?.draw();
         if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {

@@ -89,14 +89,14 @@ def ground_truth_cost_sec_per_100m(
 
         # Per-vehicle street width & alley suitability
         if v_name == "moto":
-            # Motorbikes thrive in residential lanes & town alleys to bypass boulevard gridlock
+            # Motorbikes thrive in narrow residential lanes, alleys, and shortcuts when dry/undamaged
             if hw in ("residential", "unclassified", "living_street"):
-                road_mult = 0.86
+                road_mult = 0.84
             elif hw == "service":
-                road_mult = 0.94
-            elif hw == "track":
-                road_mult = 1.28
-            elif hw in ("footway", "pedestrian", "path"):
+                road_mult = 0.88
+            elif hw in ("track", "path"):
+                road_mult = 1.08
+            elif hw in ("footway", "pedestrian"):
                 road_mult = 2.8
             else:
                 road_mult = 1.0
@@ -120,14 +120,14 @@ def ground_truth_cost_sec_per_100m(
     flood_mult = 1.0
     if avoid_flood > 0.5:
         if flood_cm >= clearance_cm:
-            flood_mult = 15.0 + 6.5 * (flood_ratio - 1.0)
+            flood_mult = (18.0 + 7.0 * (flood_ratio - 1.0)) if v_name == "moto" else (15.0 + 6.5 * (flood_ratio - 1.0))
         elif flood_cm > 0.5:
             flood_mult = 1.0 + 3.4 * (flood_ratio ** 1.5)
         if flood_cm > 2.0 and dep_m > 1.2:
             flood_mult *= 1.0 + 0.09 * min(dep_m, 6.0)
     else:
         if flood_cm >= clearance_cm * 1.15:
-            flood_mult = 6.8
+            flood_mult = 7.2 if v_name == "moto" else 6.8
 
     cbd_friction = 1.0 + (0.14 * max(0.0, 1.0 - cbd_km / 6.0) * (1.0 - hw_rank))
     sec_per_100m = (100.0 / (eff_kmh / 3.6)) * road_mult * flood_mult * cbd_friction

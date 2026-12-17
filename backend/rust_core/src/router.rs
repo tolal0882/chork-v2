@@ -142,8 +142,8 @@ fn turn_penalty_sec(prev_bearing: f64, next_bearing: f64, vehicle: &str) -> f64 
     }
     if delta < 0.0 {
         match vehicle {
-            "walk" => 0.5,
-            "moto" => 4.5,
+            "walk" => 0.4,
+            "moto" => 3.5,
             "tuk" => 7.5,
             "car" => 11.5,
             _ => 16.0,
@@ -151,7 +151,7 @@ fn turn_penalty_sec(prev_bearing: f64, next_bearing: f64, vehicle: &str) -> f64 
     } else {
         match vehicle {
             "walk" => 0.2,
-            "moto" => 2.0,
+            "moto" => 1.5,
             "tuk" => 3.5,
             "car" => 5.0,
             _ => 7.5,

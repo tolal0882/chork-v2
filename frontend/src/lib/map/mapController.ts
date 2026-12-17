@@ -262,6 +262,7 @@ export function createMapController(env: MapEnv) {
     const frame = (timestamp: number) => {
       frameHandle = requestAnimationFrame(frame);
       sim.tick(timestamp);
+      if (ready) radar.tick(map, timestamp);
     };
     frameHandle = requestAnimationFrame(frame);
     return true;

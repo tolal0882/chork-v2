@@ -195,6 +195,8 @@ def build_roads() -> None:
                     hw = hw[:-5]
                 if hw == "alley":
                     hw = "service"
+                elif hw == "cycleway":
+                    hw = "path"
                 hw_id = HW_TO_ID.get(hw)
                 if hw_id is None:
                     continue
@@ -217,7 +219,8 @@ def build_roads() -> None:
                     s_i, e_i = parts[pi], parts[pi + 1]
                     if e_i - s_i < 2:
                         continue
-                    step_idx = 2 if (e_i - s_i > 8 and hw in ("residential", "service", "footway", "path", "track")) else 1
+                    # Preserve full vertex geometry on narrow alleys/lanes (service, living_street, path, track)
+                    step_idx = 2 if (e_i - s_i > 14 and hw in ("residential", "footway")) else 1
                     idxs = list(range(s_i, e_i, step_idx))
                     if idxs[-1] != e_i - 1:
                         idxs.append(e_i - 1)

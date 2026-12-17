@@ -2,15 +2,40 @@ import type { LatLng, Place, Shelter, ShelterType } from '../types';
 
 export const HOME: LatLng = [11.5720,104.8970];
 
-export const LIVE_HEADING: { deg: number | null; source: 'compass' | 'gps' | 'none' } = {
+export const LIVE_HEADING: {
+  deg: number | null;
+  gpsDeg: number | null;
+  compassDeg: number | null;
+  speedMps: number;
+  accuracyM: number;
+  gpsUpdatedAt: number;
+  source: 'compass' | 'gps' | 'none';
+} = {
   deg: null,
+  gpsDeg: null,
+  compassDeg: null,
+  speedMps: 0,
+  accuracyM: 25,
+  gpsUpdatedAt: 0,
   source: 'none',
 };
 
 export function setLiveHeading(deg: number, source: 'compass' | 'gps'): void {
   if (!Number.isFinite(deg)) return;
-  LIVE_HEADING.deg = ((deg % 360) + 360) % 360;
+  const norm = ((deg % 360) + 360) % 360;
+  if (source === 'gps') {
+    LIVE_HEADING.gpsDeg = norm;
+    LIVE_HEADING.gpsUpdatedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  } else {
+    LIVE_HEADING.compassDeg = norm;
+  }
+  LIVE_HEADING.deg = norm;
   LIVE_HEADING.source = source;
+}
+
+export function setLiveMotion(speedMps: number, accuracyM: number): void {
+  LIVE_HEADING.speedMps = Number.isFinite(speedMps) ? Math.max(0, speedMps) : 0;
+  LIVE_HEADING.accuracyM = Number.isFinite(accuracyM) ? Math.max(1, accuracyM) : 25;
 }
 
 export function cardinalOf(deg: number): string {

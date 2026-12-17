@@ -315,7 +315,7 @@ pub fn load_binary_graph(path: &Path) -> Result<BinaryGraph, String> {
 
     // Per-vehicle strongly connected road components anchored at central Phnom Penh
     let comp_walk = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, true, |_| true);
-    let comp_moto = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 9);
+    let comp_moto = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 10);
     let comp_car = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 8);
 
     Ok(BinaryGraph {

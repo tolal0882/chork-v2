@@ -5,6 +5,13 @@ export interface RainNowcastResponse {
   steps_mm_per_hr: number[];
   model_next_hour_mm_hr: number;
   source: string;
+  wind_speed_kmh?: number;
+  wind_direction_deg?: number;
+  cloud_cover_pct?: number;
+  temp_c?: number;
+  humidity_pct?: number;
+  weather_code?: number;
+  observed_at?: string;
 }
 
 export interface RemoteFloodSpot {
@@ -90,6 +97,10 @@ export const fetchFloodImpact = (step = 0) => getJson<RemoteFloodImpactZone[]>(`
 export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`);
 export const searchLivePlaces = (query: string, limit = 25) =>
   getJson<RemotePlace[]>(`/places/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+export const fetchNearbyPlaces = (lat: number, lng: number, category?: string, limit = 25) =>
+  getJson<RemotePlace[]>(
+    `/places/nearby?lat=${lat}&lng=${lng}&limit=${limit}${category ? `&category=${encodeURIComponent(category)}` : ''}`,
+  );
 
 export async function planLiveRoute(body: {
   origin_lat: number;
