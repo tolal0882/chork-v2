@@ -53,6 +53,7 @@ export function useDashboard() {
   const gpsGenRef = useRef(0);
   const gpsStatusRef = useRef<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   gpsStatusRef.current = gpsStatus;
+  const hasLiveGpsRef = useRef(false);
   const hasAutoCenteredRef = useRef(false);
   const compassActiveRef = useRef(false);
   const detachCompassRef = useRef<(() => void) | null>(null);
@@ -268,6 +269,8 @@ export function useDashboard() {
       }
 
       if (inside) {
+        const wasUnset = !hasLiveGpsRef.current;
+        hasLiveGpsRef.current = true;
         setHomeLocation([lat, lng]);
         if (typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading) && (pos.coords.speed ?? 0) > 1.2) {
           setLiveHeading(pos.coords.heading, 'gps');
@@ -279,8 +282,15 @@ export function useDashboard() {
           showToast(t().gpsActive(accuracy));
         }
 
-        // Automatic off-route rerouting during active navigation if user takes a different street (> 45m off path)
+        // If user already had Directions open before GPS locked, immediately refresh from their real location
         const liveState = stateRef.current;
+        if (wasUnset && liveState.view === 'dir' && liveState.cur) {
+          const ref = liveState.cur;
+          const baseRoute = routeService.buildRoute(ref);
+          scheduleLiveRouteRef.current?.(ref, baseRoute, liveState.mode, liveState.T, { holdMs: 0, refit: true });
+        }
+
+        // Automatic off-route rerouting during active navigation if user takes a different street (> 45m off path)
         if (liveState.view === 'nav' && liveState.R && liveState.cur) {
           const activePts = liveState.R[liveState.sel];
           if (activePts && activePts.length >= 2) {
@@ -315,7 +325,8 @@ export function useDashboard() {
                 }
                 const chosen = opts.find((o) => o.kind === curState.sel) ?? opts[0];
                 if (!chosen || chosen.coordinates.length < 2) return;
-                const coords = chosen.coordinates.map(([lo, la]) => [la, lo] as LatLng);
+                const rawCoords = chosen.coordinates.map(([lo, la]) => [la, lo] as LatLng);
+                const coords = anchorCoords(rawCoords, [lat, lng], dest);
                 const updated: RouteModel = {
                   ...curState.R,
                   [curState.sel]: coords,
@@ -522,24 +533,89 @@ export function useDashboard() {
   const snap = (view: View, index: number) => sheet.snapPoints(view)[index];
   const wideNow = () => viewport.isWide();
 
+  const anchorCoords = (coords: LatLng[], origin: LatLng, dest: LatLng): LatLng[] => {
+    const out = coords.map((p) => [...p] as LatLng);
+    if (!out.length) return [origin, dest];
+    if (distanceMeters(out[0], origin) > 12) out.unshift([origin[0], origin[1]]);
+    if (distanceMeters(out[out.length - 1], dest) > 12) out.push([dest[0], dest[1]]);
+    return out;
+  };
+
+  const ensureLiveOrigin = (): Promise<LatLng> => {
+    if (hasLiveGpsRef.current || !('geolocation' in navigator)) {
+      return Promise.resolve([HOME[0], HOME[1]]);
+    }
+    return new Promise<LatLng>((resolve) => {
+      let settled = false;
+      const done = (pt: LatLng) => {
+        if (settled) return;
+        settled = true;
+        resolve(pt);
+      };
+      const timer = window.setTimeout(() => done([HOME[0], HOME[1]]), 4500);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          window.clearTimeout(timer);
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          if (isInPhnomPenh(lat, lng)) {
+            hasLiveGpsRef.current = true;
+            setHomeLocation([lat, lng]);
+            setGpsStatus('active');
+            setLocationPromptOpen(false);
+            map()?.draw();
+            if (gpsWatchRef.current === null) startGpsWatch(false);
+            done([lat, lng]);
+          } else {
+            done([HOME[0], HOME[1]]);
+          }
+        },
+        () => {
+          window.clearTimeout(timer);
+          done([HOME[0], HOME[1]]);
+        },
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 5_000 },
+      );
+    });
+  };
+
   const mergeLiveRoute = (
     currentBase: RouteModel,
     liveOptions: Awaited<ReturnType<typeof planLiveRoute>>,
+    origin: LatLng,
+    dest: LatLng,
   ): RouteModel => {
-    if (!liveOptions?.length) return { ...currentBase, placeholder: false };
+    if (!liveOptions?.length) {
+      const direct: LatLng[] = [origin, dest];
+      return { ...currentBase, dry: direct, fast: direct, alt: direct, availableKinds: ['dry'], placeholder: false };
+    }
     const dryOpt = liveOptions.find((o) => o.kind === 'dry');
     const fastOpt = liveOptions.find((o) => o.kind === 'fast');
     const altOpt = liveOptions.find((o) => o.kind === 'alt');
     const availableKinds: RouteKind[] = liveOptions
       .filter((o) => o.coordinates.length >= 2)
       .map((o) => o.kind);
+    const dryPts =
+      dryOpt && dryOpt.coordinates.length >= 2
+        ? anchorCoords(dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as LatLng), origin, dest)
+        : [origin, dest];
+    const fastPts =
+      fastOpt && fastOpt.coordinates.length >= 2
+        ? anchorCoords(fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as LatLng), origin, dest)
+        : dryPts;
+    const altPts =
+      altOpt && altOpt.coordinates.length >= 2
+        ? anchorCoords(altOpt.coordinates.map(([lng, lat]) => [lat, lng] as LatLng), origin, dest)
+        : dryPts;
     return {
       ...currentBase,
       placeholder: false,
       availableKinds: availableKinds.length ? availableKinds : ['dry'],
+      dry: dryPts,
+      fast: fastPts,
+      alt: altPts,
       ...(dryOpt && dryOpt.coordinates.length >= 2
         ? {
-            dry: dryOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
             dk: dryOpt.distance_km,
             congD: dryOpt.segment_congestion,
             etaD: dryOpt.eta_min,
@@ -548,7 +624,6 @@ export function useDashboard() {
         : {}),
       ...(fastOpt && fastOpt.coordinates.length >= 2
         ? {
-            fast: fastOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
             fk: fastOpt.distance_km,
             congF: fastOpt.segment_congestion,
             etaF: fastOpt.eta_min,
@@ -557,7 +632,6 @@ export function useDashboard() {
         : {}),
       ...(altOpt && altOpt.coordinates.length >= 2
         ? {
-            alt: altOpt.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
             ak: altOpt.distance_km,
             congA: altOpt.segment_congestion,
             etaA: altOpt.eta_min,
@@ -566,6 +640,17 @@ export function useDashboard() {
         : {}),
     };
   };
+
+  const scheduleLiveRouteRef = useRef<
+    | ((
+        targetRef: Ref,
+        baseRoute: RouteModel,
+        modeIndex: number,
+        stepIndex: number,
+        opts?: { debounceMs?: number; holdMs?: number; refit?: boolean },
+      ) => void)
+    | null
+  >(null);
 
   const scheduleLiveRoute = (
     targetRef: Ref,
@@ -586,40 +671,43 @@ export function useDashboard() {
       const startedAt = performance.now();
       const dest = resolveRecord(targetRef).p;
       const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[modeIndex] ?? 'moto';
-      planLiveRoute({
-        origin_lat: HOME[0],
-        origin_lng: HOME[1],
-        dest_lat: dest[0],
-        dest_lng: dest[1],
-        vehicle,
-        step: stepIndex,
-      }).then((liveOptions) => {
+      ensureLiveOrigin().then((origin) => {
         if (reqId !== routeReqRef.current) return;
-        const elapsed = performance.now() - startedAt;
-        const remaining = Math.max(0, holdMs - elapsed);
-        const commit = () => {
+        planLiveRoute({
+          origin_lat: origin[0],
+          origin_lng: origin[1],
+          dest_lat: dest[0],
+          dest_lng: dest[1],
+          vehicle,
+          step: stepIndex,
+        }).then((liveOptions) => {
           if (reqId !== routeReqRef.current) return;
-          setRouteLoading(false);
-          if (stateRef.current.view !== 'dir') return;
-          const currentBase = stateRef.current.R ?? baseRoute;
-          const nextRoute = mergeLiveRoute(currentBase, liveOptions);
-          dispatch({ type: 'updateRoute', route: nextRoute });
-          afterCommit(() => {
-            requestAnimationFrame(() => {
-              if (!wideNow()) sheet.setHeight(snap('dir', 1));
+          const elapsed = performance.now() - startedAt;
+          const remaining = Math.max(0, holdMs - elapsed);
+          const commit = () => {
+            if (reqId !== routeReqRef.current) return;
+            setRouteLoading(false);
+            if (stateRef.current.view !== 'dir') return;
+            const currentBase = stateRef.current.R ?? baseRoute;
+            const nextRoute = mergeLiveRoute(currentBase, liveOptions, origin, dest);
+            dispatch({ type: 'updateRoute', route: nextRoute });
+            afterCommit(() => {
+              requestAnimationFrame(() => {
+                if (!wideNow()) sheet.setHeight(snap('dir', 1));
+              });
+              if (refit) map()?.flyRoute(nextRoute);
             });
-            if (refit) map()?.flyRoute(nextRoute);
-          });
-        };
-        if (remaining > 0) {
-          if (routeHoldTimerRef.current !== null) window.clearTimeout(routeHoldTimerRef.current);
-          routeHoldTimerRef.current = window.setTimeout(() => {
-            routeHoldTimerRef.current = null;
+          };
+          if (remaining > 0) {
+            if (routeHoldTimerRef.current !== null) window.clearTimeout(routeHoldTimerRef.current);
+            routeHoldTimerRef.current = window.setTimeout(() => {
+              routeHoldTimerRef.current = null;
+              commit();
+            }, remaining);
+          } else {
             commit();
-          }, remaining);
-        } else {
-          commit();
-        }
+          }
+        });
       });
     };
 
@@ -629,6 +717,7 @@ export function useDashboard() {
       run();
     }
   };
+  scheduleLiveRouteRef.current = scheduleLiveRoute;
 
   const commands = {
     openPlace(ref: Ref) {
@@ -718,22 +807,25 @@ export function useDashboard() {
       const baseRoute = routeService.buildRoute(ref);
       setStartingNav(true);
       trackUserAction('plan_route', { dest: destRec.n, vehicle, step: stepIndex }, destRec.p);
-      planLiveRoute({
-        origin_lat: HOME[0],
-        origin_lng: HOME[1],
-        dest_lat: destRec.p[0],
-        dest_lng: destRec.p[1],
-        vehicle,
-        step: stepIndex,
-      }).then((liveOptions) => {
+      ensureLiveOrigin().then((origin) => {
         if (!mountedRef.current || reqId !== routeReqRef.current) return;
-        setStartingNav(false);
-        const finalRoute = mergeLiveRoute(baseRoute, liveOptions);
-        const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
-          ? 'dry'
-          : (finalRoute.availableKinds[0] ?? 'dry');
-        dispatch({ type: 'openDirections', ref, route: finalRoute, wide: wideNow() });
-        commandsRef.current.startNavigation(finalRoute, initialKind);
+        planLiveRoute({
+          origin_lat: origin[0],
+          origin_lng: origin[1],
+          dest_lat: destRec.p[0],
+          dest_lng: destRec.p[1],
+          vehicle,
+          step: stepIndex,
+        }).then((liveOptions) => {
+          if (!mountedRef.current || reqId !== routeReqRef.current) return;
+          setStartingNav(false);
+          const finalRoute = mergeLiveRoute(baseRoute, liveOptions, origin, destRec.p);
+          const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
+            ? 'dry'
+            : (finalRoute.availableKinds[0] ?? 'dry');
+          dispatch({ type: 'openDirections', ref, route: finalRoute, wide: wideNow() });
+          commandsRef.current.startNavigation(finalRoute, initialKind);
+        });
       });
     },
 

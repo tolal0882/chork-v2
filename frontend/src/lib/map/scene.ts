@@ -146,7 +146,8 @@ export function createScene(env: SceneEnv) {
 
     const riding = view === 'nav' && nav.path;
     const position = riding && nav.path ? alongPath(nav.path, nav.progress) : null;
-    rider.latLng = position ? [position.lat, position.lng] : HOME;
+    /* Always anchor the blue dot to the user's real live GPS position (HOME). */
+    rider.latLng = [HOME[0], HOME[1]];
     rider.marker = markers.add(
       rider.latLng,
       `<div class="me-mark"><span class="me-halo"></span>${riding ? '<span class="me-arrow-wrap"><i class="me-arrow"></i></span>' : ''}<span class="me-dot"></span></div>`,

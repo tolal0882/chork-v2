@@ -82,7 +82,8 @@ export function createCamera({ getMap, getLayout }: { getMap: () => MapLibreMap 
     const map = getMap();
     if (!map || !route) return;
     const layout = getLayout();
-    const coordinates = [...route.fast, ...route.dry].map(([lat, lng]) => [lng, lat] as [number, number]);
+    const kinds = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as const);
+    const coordinates = kinds.flatMap((k) => route[k]).map(([lat, lng]) => [lng, lat] as [number, number]);
     const appHeight = layout.appHeight || innerHeight;
     /* Wide layouts frame the route in the strip right of the drawer. */
     const left = layout.wide ? Math.max(24, (layout.drawerOpen ? layout.drawerPx : 0) + 28) : 34;

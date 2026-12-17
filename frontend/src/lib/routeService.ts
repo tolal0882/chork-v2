@@ -16,45 +16,26 @@ interface RouteServiceOptions {
  * street-following geometry, and scores them against the flood forecast.
  * A backend can later replace the bundled `routes` with live results.
  */
-export function createRouteService({ home, routes, floodSpots, resolve }: RouteServiceOptions) {
+export function createRouteService({ home, floodSpots, resolve }: RouteServiceOptions) {
   const hits = (path: LatLng[]) =>
     floodSpots
       .map((_, index) => index)
       .filter((index) => distanceToPathMeters(floodSpots[index].p, path) < FLOOD_HIT_RADIUS_M);
 
   function buildRoute(reference: Ref): RouteModel {
-    const key = reference.kind + reference.i;
     const target = resolve(reference).p;
-    const source = routes[key];
-    let fast: LatLng[];
-    let dry: LatLng[];
-    if (source) {
-      fast = source.fast.map((point) => [...point] as LatLng);
-      dry = source.dry.map((point) => [...point] as LatLng);
-    } else {
-      /* Uncatalogued destination: follow the closest known route, then take the
-         direct last leg. All shipped places have precomputed routes. */
-      const nearest = (kind: 'fast' | 'dry'): LatLng[] => {
-        let best: { distance: number; path: LatLng[] } | null = null;
-        Object.values(routes).forEach((route) =>
-          route[kind].forEach((point, index) => {
-            const distance = distanceMeters(point, target);
-            if (!best || distance < best.distance) best = { distance, path: route[kind].slice(0, index + 1) };
-          }),
-        );
-        return [...(best as { path: LatLng[] } | null)!.path, target];
-      };
-      fast = nearest('fast');
-      dry = nearest('dry');
-    }
-    if (fast.length < 2) fast = [home, [home[0] + 0.0001, home[1]]];
-    if (dry.length < 2) dry = [home, [home[0] + 0.0001, home[1]]];
-    const alt: LatLng[] = dry.map((p) => [...p] as LatLng);
+    const origin: LatLng = [home[0], home[1]];
+    const dest: LatLng = [target[0], target[1]];
+    const fallbackPath: LatLng[] =
+      distanceMeters(origin, dest) < 5 ? [origin, [origin[0] + 0.0001, origin[1]]] : [origin, dest];
+    const fast = fallbackPath.map((p) => [...p] as LatLng);
+    const dry = fallbackPath.map((p) => [...p] as LatLng);
+    const alt = fallbackPath.map((p) => [...p] as LatLng);
     return {
       fast,
       dry,
       alt,
-      availableKinds: ['dry', 'fast'],
+      availableKinds: ['dry'],
       fk: pathLengthKm(fast),
       dk: pathLengthKm(dry),
       ak: pathLengthKm(alt),
