@@ -91,7 +91,7 @@ export function useDashboard() {
 
   /* ---------- map lifecycle ---------- */
   useEffect(() => {
-    sheet.setHeight(sheet.snapPoints('explore')[1]);
+    sheet.setHeight(sheet.snapPoints('explore')[0]);
     const controller = createMapController({
       getState: () => stateRef.current,
       getNav: () => nav.current,
@@ -495,7 +495,7 @@ export function useDashboard() {
     const frame = requestAnimationFrame(() => {
       const view = stateRef.current.view;
       if (view === 'search' || view === 'nav') return;
-      sheet.setHeight(sheet.snapPoints(view)[view === 'explore' || view === 'dir' ? 1 : 0]);
+      sheet.setHeight(sheet.snapPoints(view)[view === 'dir' || view === 'place' ? 1 : 0]);
     });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -777,7 +777,7 @@ export function useDashboard() {
       }
       afterCommit(() => {
         requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('explore', 1));
+          if (!wideNow()) sheet.setHeight(snap('explore', 0));
         });
         map()?.home();
       });
@@ -816,9 +816,10 @@ export function useDashboard() {
     },
 
     selectCategory(index: number) {
+      const closing = stateRef.current.cat === index;
       trackUserAction('select_category', { index, label: copy.chips[index] ?? '' }, HOME);
       dispatch({ type: 'selectCategory', index, wide: wideNow() });
-      sheet.setHeight(snap('explore', 1));
+      if (!wideNow()) sheet.setHeight(snap('explore', closing ? 0 : 1));
     },
 
     selectRoute(kind: RouteKind) {
