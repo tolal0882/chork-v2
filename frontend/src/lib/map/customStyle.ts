@@ -55,7 +55,7 @@ const PALETTES: Record<ThemeName, Palette> = {
     park: '#D7E9E2',
     parkOutline: '#C1DDD3',
     wood: '#CBE2DA',
-    wetland: '#CFE5E8',
+    wetland: '#D5E0E8',
     sand: '#E4E9E7',
     civic: '#E2E9F4',
     track: '#DCE4EE',
@@ -99,7 +99,7 @@ const PALETTES: Record<ThemeName, Palette> = {
     park: '#0D212D',
     parkOutline: '#153142',
     wood: '#0B1D28',
-    wetland: '#0D2437',
+    wetland: '#122030',
     sand: '#111E30',
     civic: '#0F1C31',
     track: '#122036',
@@ -192,6 +192,10 @@ function restyleLayer(raw: LayerSpecification, p: Palette, theme: ThemeName): La
   }
 
   if (type === 'fill') {
+    const paint = (layer.paint as Record<string, unknown> | undefined) ?? {};
+    delete paint['fill-pattern'];
+    layer.paint = paint;
+
     if (id === 'water') {
       setPaint(layer, 'fill-color', p.water);
     } else if (id === 'park' || id === 'landcover_grass' || id === 'landuse_pitch' || id === 'landuse_cemetery') {
@@ -202,6 +206,7 @@ function restyleLayer(raw: LayerSpecification, p: Palette, theme: ThemeName): La
       setPaint(layer, 'fill-opacity', theme === 'dark' ? 0.72 : 0.78);
     } else if (id === 'landcover_wetland' || id === 'landcover_ice') {
       setPaint(layer, 'fill-color', p.wetland);
+      setPaint(layer, 'fill-opacity', theme === 'dark' ? 0.85 : 0.85);
     } else if (id === 'landcover_sand') {
       setPaint(layer, 'fill-color', p.sand);
     } else if (id === 'landuse_residential') {
@@ -216,10 +221,7 @@ function restyleLayer(raw: LayerSpecification, p: Palette, theme: ThemeName): La
       setPaint(layer, 'fill-color', p.buildingFill);
       setPaint(layer, 'fill-outline-color', p.buildingOutline);
     } else if (id === 'road_area_pattern') {
-      const paint = (layer.paint as Record<string, unknown> | undefined) ?? {};
-      delete paint['fill-pattern'];
-      paint['fill-color'] = p.roadService;
-      layer.paint = paint;
+      setPaint(layer, 'fill-color', p.roadService);
     }
     return layer as unknown as LayerSpecification;
   }
