@@ -1,4 +1,5 @@
-import { Map as MapLibreMap } from 'maplibre-gl';
+import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { iconSvg } from '../../components/icons';
 import { RAIN_CELLS } from '../../data/floodSpots';
 import type { Copy } from '../../i18n';
@@ -17,6 +18,14 @@ import { createScene } from './scene';
 import { ensureTrafficLayer, setTrafficVisibility, stopLiveTrafficPolling } from './traffic';
 
 const STYLE_TIMEOUT_MS = 25000;
+
+if (typeof window !== 'undefined') {
+  try {
+    setWorkerUrl(new URL(maplibreWorkerUrl, document.baseURI || window.location.href).href);
+  } catch {
+    setWorkerUrl(maplibreWorkerUrl);
+  }
+}
 
 export interface MapEnv {
   getState: () => AppState;
