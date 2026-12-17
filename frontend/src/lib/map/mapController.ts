@@ -53,6 +53,7 @@ export function createMapController(env: MapEnv) {
   let watchdog = 0;
   let frameHandle = 0;
   let resizeObserver: ResizeObserver | null = null;
+  let detachZoomListeners: (() => void) | null = null;
   const rider: Rider = { marker: null, latLng: null };
   const getMap = () => map;
 
@@ -214,12 +215,37 @@ export function createMapController(env: MapEnv) {
       const state = env.getState();
       if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
     });
+    const canvasContainer = instance.getCanvasContainer();
+    const onWheel = () => {
+      if (env.getState().view === 'nav') sim.notifyUserZoom(450);
+    };
+    const onDblClick = () => {
+      if (env.getState().view === 'nav') sim.notifyUserZoom(500);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (env.getState().view === 'nav' && e.touches.length >= 2) sim.setMultiTouch(true);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) sim.setMultiTouch(false);
+    };
+    canvasContainer.addEventListener('wheel', onWheel, { passive: true });
+    canvasContainer.addEventListener('dblclick', onDblClick, { passive: true });
+    canvasContainer.addEventListener('touchstart', onTouchStart, { passive: true });
+    canvasContainer.addEventListener('touchend', onTouchEnd, { passive: true });
+    canvasContainer.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    detachZoomListeners = () => {
+      canvasContainer.removeEventListener('wheel', onWheel);
+      canvasContainer.removeEventListener('dblclick', onDblClick);
+      canvasContainer.removeEventListener('touchstart', onTouchStart);
+      canvasContainer.removeEventListener('touchend', onTouchEnd);
+      canvasContainer.removeEventListener('touchcancel', onTouchEnd);
+    };
     instance.on('zoomstart', (e) => {
       if (!e.originalEvent) return;
-      if (env.getState().view === 'nav') sim.setUserZooming(true);
+      if (env.getState().view === 'nav') sim.notifyUserZoom(450);
     });
     instance.on('zoomend', () => {
-      if (env.getState().view === 'nav') sim.setUserZooming(false);
+      if (env.getState().view === 'nav') sim.syncZoom();
     });
     instance.on('click', (event) => {
       const targetEl = event.originalEvent?.target as HTMLElement | null;
@@ -257,6 +283,8 @@ export function createMapController(env: MapEnv) {
   function destroy(): void {
     clearTimeout(watchdog);
     cancelAnimationFrame(frameHandle);
+    detachZoomListeners?.();
+    detachZoomListeners = null;
     resizeObserver?.disconnect();
     markers.clear();
     if (map) {

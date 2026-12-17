@@ -52,7 +52,8 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
   let smoothLat: number | null = null;
   let smoothLng: number | null = null;
   let navZoom = NAVIGATION_ZOOM;
-  let userZooming = false;
+  let userZoomUntil = 0;
+  let multiTouchActive = false;
 
   function smoothAngle(current: number | null, target: number, delta: number): number {
     if (current === null) return target;
@@ -137,8 +138,9 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     const position: Position = { lat: smoothLat, lng: smoothLng, bear: heading };
     setRiderPosition(position, heading);
 
-    if (userZooming) {
-      /* Let native pinch/wheel zoom run uninterrupted; track the user's new zoom level. */
+    const zooming = multiTouchActive || timestamp < userZoomUntil || map.isZooming();
+    if (zooming) {
+      /* Let native pinch/wheel/double-tap zoom run uninterrupted; track the user's chosen zoom level. */
       navZoom = map.getZoom();
     } else if (state.follow && !following) {
       following = true;
@@ -153,13 +155,24 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
       });
     } else if (!state.follow) {
       following = false;
+      navZoom = map.getZoom();
     } else if (timestamp >= cameraLockUntil) {
-      map.jumpTo({
-        center: [position.lng, position.lat],
-        zoom: navZoom,
-        pitch: 60,
-        bearing: heading,
-      });
+      const curCenter = map.getCenter();
+      const bearingDiff = Math.abs((((heading - map.getBearing()) + 540) % 360) - 180);
+      const needsMove =
+        Math.abs(curCenter.lat - position.lat) > 1e-6 ||
+        Math.abs(curCenter.lng - position.lng) > 1e-6 ||
+        bearingDiff > 0.15 ||
+        Math.abs(map.getPitch() - 60) > 0.5 ||
+        Math.abs(map.getZoom() - navZoom) > 0.02;
+      if (needsMove) {
+        map.jumpTo({
+          center: [position.lng, position.lat],
+          zoom: navZoom,
+          pitch: 60,
+          bearing: heading,
+        });
+      }
     }
 
     if (timestamp - lastReport > 250) {
@@ -187,7 +200,8 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     nav.arrived = false;
     lastFrame = 0;
     arrowDeg = null;
-    userZooming = false;
+    userZoomUntil = 0;
+    multiTouchActive = false;
     navZoom = Math.max(map.getZoom(), NAVIGATION_ZOOM);
     heading = LIVE_HEADING.deg !== null ? LIVE_HEADING.deg : headingAhead(nav.progress);
     following = true;
@@ -204,11 +218,23 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     });
   }
 
-  function setUserZooming(active: boolean): void {
-    userZooming = active;
+  function notifyUserZoom(durationMs = 450): void {
+    userZoomUntil = Math.max(userZoomUntil, performance.now() + durationMs);
     const map = getMap();
     if (map) navZoom = map.getZoom();
   }
 
-  return { begin, tick, setUserZooming };
+  function setMultiTouch(active: boolean): void {
+    multiTouchActive = active;
+    if (!active) userZoomUntil = Math.max(userZoomUntil, performance.now() + 250);
+    const map = getMap();
+    if (map) navZoom = map.getZoom();
+  }
+
+  function syncZoom(): void {
+    const map = getMap();
+    if (map) navZoom = map.getZoom();
+  }
+
+  return { begin, tick, notifyUserZoom, setMultiTouch, syncZoom };
 }
