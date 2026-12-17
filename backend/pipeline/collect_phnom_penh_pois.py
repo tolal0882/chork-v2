@@ -14,6 +14,7 @@ Outputs:
 
 import json
 import math
+import re
 import sqlite3
 import struct
 import urllib.request
@@ -37,6 +38,21 @@ SQLITE_OUT = ROOT / "backend" / "models" / "phnom_penh_pois.sqlite"
 MIN_LAT, MAX_LAT = 11.445, 11.675
 MIN_LNG, MAX_LNG = 104.805, 104.995
 GRID = 3601
+
+_KHMER_REGISTER_BEFORE_COENG = re.compile(r"([\u17c9\u17ca])(\u17d2[\u1780-\u17a2])")
+_KHMER_DANGLING_COENG = re.compile(r"\u17d2(?![\u1780-\u17a2])")
+
+
+def clean_khmer_text(s: str) -> str:
+    """Normalize whitespace, strip stray ZWSP at boundaries/spaces, and fix Khmer coeng ordering."""
+    text = " ".join(str(s or "").split())
+    text = re.sub(r"\s*\u200b+\s*(?=\s|$)", " ", text)
+    text = re.sub(r"(?:^|\s)\u200b+", lambda m: " " if m.group(0)[0].isspace() else "", text)
+    text = re.sub(r"\u200b{2,}", "\u200b", text)
+    text = text.strip(" \u200b")
+    text = _KHMER_REGISTER_BEFORE_COENG.sub(r"\2\1", text)
+    text = _KHMER_DANGLING_COENG.sub("", text)
+    return " ".join(text.split())
 
 HOTOSM_ARCHIVES = [
     (
@@ -363,7 +379,7 @@ def main() -> None:
     seen: dict[tuple[str, int, int], dict] = {}
 
     def add_poi(rec: dict) -> None:
-        name = " ".join(str(rec.get("name", "")).split())
+        name = clean_khmer_text(rec.get("name", ""))
         if len(name) < 2:
             return
         lat = float(rec["lat"])
@@ -374,10 +390,10 @@ def main() -> None:
         existing = seen.get(key)
         if existing is None or float(rec.get("priority", 1.0)) > float(existing.get("priority", 1.0)):
             rec["name"] = name
-            rec["name_km"] = " ".join(str(rec.get("name_km", "")).split())
+            rec["name_km"] = clean_khmer_text(rec.get("name_km", ""))
             rec["category"] = str(rec.get("category") or "building")
             rec["subcategory"] = str(rec.get("subcategory") or rec["category"])
-            rec["address"] = " ".join(str(rec.get("address") or "").split())
+            rec["address"] = clean_khmer_text(rec.get("address") or "")
             rec["lat"] = round(lat, 5)
             rec["lng"] = round(lng, 5)
             rec["elev_m"] = sample_hgt(dem_buf, lat, lng)

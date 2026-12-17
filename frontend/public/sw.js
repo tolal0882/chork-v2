@@ -6,16 +6,18 @@
    tiles are runtime cached, so a map you have already viewed still paints
    when the network drops. */
 
-const VERSION = 'v103';
+const VERSION = 'v104';
 const CACHE = `chrok-${VERSION}`;
 
 /* Minimal shell cached at install. These MUST cache or the install is rejected. */
 const PRECACHE = ['./', './index.html', './icon.svg', './manifest.webmanifest'];
 
-/* Map styles are optional: a transient failure must not block the install. */
+/* Map styles and Khmer fonts are optional: a transient failure must not block the install. */
 const OPTIONAL = [
   'https://tiles.openfreemap.org/styles/liberty',
   'https://tiles.openfreemap.org/styles/dark',
+  './fonts/NotoSansKhmer-Regular.ttf',
+  './fonts/NotoSansKhmer-Bold.ttf',
 ];
 
 /* Only OpenFreeMap is handled at runtime. Google Fonts and anything else are

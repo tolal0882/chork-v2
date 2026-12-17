@@ -1,4 +1,4 @@
-import maplibregl, { type Map as MapLibreMap, type Marker } from 'maplibre-gl';
+import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import type { LatLng } from '../../types';
 
 export interface MarkerOptions {
@@ -39,7 +39,7 @@ export function createMarkerManager(getMap: () => MapLibreMap | null) {
       });
     }
     element.style.zIndex = String(options.z || 0);
-    const marker = new maplibregl.Marker({
+    const marker = new Marker({
       element,
       anchor: 'center',
       offset: options.offset || [0, 0],

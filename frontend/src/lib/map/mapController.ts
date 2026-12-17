@@ -1,4 +1,4 @@
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import { Map as MapLibreMap } from 'maplibre-gl';
 import { iconSvg } from '../../components/icons';
 import { RAIN_CELLS } from '../../data/floodSpots';
 import type { Copy } from '../../i18n';
@@ -7,7 +7,7 @@ import type { RouteService } from '../routeService';
 import { ensureBuildings, setBuildingVisibility } from './buildings';
 import { createCamera } from './camera';
 import { HOME_CAMERA, MAP_BOUNDS, supportsWebGL, type ThemeName } from './constants';
-import { getChrokMapStyle, MAP_LIGHTS, type MapStyleId } from './customStyle';
+import { getChrokMapStyle, getKhmerFontFaces, MAP_LIGHTS, type MapStyleId } from './customStyle';
 import { ensureFloodLayers } from './floodLayer';
 import { createMarkerManager } from './markers';
 import { createNavigationSim, type Rider } from './navigationSim';
@@ -119,6 +119,13 @@ export function createMapController(env: MapEnv) {
     if (!map.getSource('openmaptiles')) return;
     clearTimeout(watchdog);
     const { lay, T } = env.getState();
+    try {
+      if (typeof map.setFontFaces === 'function' && !map.getFontFaces()) {
+        map.setFontFaces(getKhmerFontFaces());
+      }
+    } catch {
+      /* ignore font-faces runtime fallback errors */
+    }
     if (baseMapStyle !== 'osm') {
       try {
         map.setLight(MAP_LIGHTS[baseTheme]);
@@ -168,7 +175,7 @@ export function createMapController(env: MapEnv) {
     baseTheme = env.getTheme();
     baseMapStyle = env.getMapStyle();
     try {
-      map = new maplibregl.Map({
+      map = new MapLibreMap({
         container: element,
         style: {
           version: 8,
@@ -183,7 +190,7 @@ export function createMapController(env: MapEnv) {
         },
         ...HOME_CAMERA,
         center: [...HOME_CAMERA.center] as [number, number],
-        antialias: true,
+        canvasContextAttributes: { antialias: true },
         minZoom: 10,
         maxZoom: 19,
         maxPitch: 80,

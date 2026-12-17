@@ -1,4 +1,4 @@
-import type { LayerSpecification, LightSpecification, StyleSpecification } from 'maplibre-gl';
+import type { FontFacesSpecification, LayerSpecification, LightSpecification, StyleSpecification } from 'maplibre-gl';
 import { MAP_STYLES, type ThemeName } from './constants';
 
 export type MapStyleId = 'monsoon' | 'osm';
@@ -158,9 +158,31 @@ const HIDDEN_LAYER_IDS = new Set([
 
 const STYLE_CACHE_KEY = 'chrok-ofm-liberty-v1';
 const STYLE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const KHMER_UNICODE_RANGE = ['U+1780-17FF', 'U+19E0-19FF'];
+
+function fontUrl(file: string): string {
+  if (typeof window === 'undefined') return `./fonts/${file}`;
+  try {
+    return new URL(`./fonts/${file}`, document.baseURI || window.location.href).href;
+  } catch {
+    return `./fonts/${file}`;
+  }
+}
+
+/** Complex-script OpenType font faces so MapLibre v6 shapes Khmer subscripts and vowels via the browser engine. */
+export function getKhmerFontFaces(): FontFacesSpecification {
+  const regular = fontUrl('NotoSansKhmer-Regular.ttf');
+  const bold = fontUrl('NotoSansKhmer-Bold.ttf');
+  return {
+    'Noto Sans Regular': [{ url: regular, 'unicode-range': KHMER_UNICODE_RANGE }],
+    'Noto Sans Italic': [{ url: regular, 'unicode-range': KHMER_UNICODE_RANGE }],
+    'Noto Sans Bold': [{ url: bold, 'unicode-range': KHMER_UNICODE_RANGE }],
+  };
+}
 
 let baseStylePromise: Promise<StyleSpecification> | null = null;
 const styledCache: Partial<Record<ThemeName, StyleSpecification>> = {};
+const osmStylePromise: Partial<Record<ThemeName, Promise<StyleSpecification>>> = {};
 
 function readCachedLibertyStyle(): { style: StyleSpecification; fresh: boolean } | null {
   try {
@@ -364,9 +386,35 @@ function buildChrokStyle(base: StyleSpecification, theme: ThemeName): StyleSpeci
   return {
     ...base,
     name: theme === 'dark' ? 'Chrok Midnight Monsoon' : 'Chrok Monsoon Mist',
+    'font-faces': {
+      ...(base['font-faces'] ?? {}),
+      ...getKhmerFontFaces(),
+    },
     light: MAP_LIGHTS[theme],
     layers,
   };
+}
+
+async function fetchOsmWithKhmerFonts(theme: ThemeName): Promise<StyleSpecification> {
+  if (!osmStylePromise[theme]) {
+    osmStylePromise[theme] = fetch(MAP_STYLES[theme])
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json() as Promise<StyleSpecification>;
+      })
+      .then((style) => ({
+        ...style,
+        'font-faces': {
+          ...(style['font-faces'] ?? {}),
+          ...getKhmerFontFaces(),
+        },
+      }))
+      .catch((error) => {
+        delete osmStylePromise[theme];
+        throw error;
+      });
+  }
+  return structuredClone(await osmStylePromise[theme]!);
 }
 
 /**
@@ -375,7 +423,13 @@ function buildChrokStyle(base: StyleSpecification, theme: ThemeName): StyleSpeci
  * - 'osm'     -> Default OpenFreeMap / OpenStreetMap style matching the app theme
  */
 export async function getChrokMapStyle(styleId: MapStyleId, theme: ThemeName): Promise<StyleSpecification | string> {
-  if (styleId === 'osm') return MAP_STYLES[theme];
+  if (styleId === 'osm') {
+    try {
+      return await fetchOsmWithKhmerFonts(theme);
+    } catch {
+      return MAP_STYLES[theme];
+    }
+  }
   const cached = styledCache[theme];
   if (cached) return structuredClone(cached);
   try {
