@@ -102,15 +102,6 @@ export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocati
 
   return (
     <>
-      <div className="rain">
-        <span className="ico">
-          <Icon name="cloud" />
-        </span>
-        <span>
-          <b>{step ? copy.rainNow(step) : copy.rainSoon}</b>
-          <span className="sub">{copy.rainSub}</span>
-        </span>
-      </div>
       <div className="chips sheet-chips" id="chips">
         {copy.chips.map((label, index) => (
           <button

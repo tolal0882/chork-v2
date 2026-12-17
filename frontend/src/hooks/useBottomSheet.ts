@@ -50,7 +50,7 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
       const short = height < 520 && !wide;
       const cap = maxAllowedHeight(true);
       if (view === 'explore') {
-        const low = short ? 88 : 104;
+        const low = short ? 84 : 92;
         const mid = Math.min(cap, short ? 110 : Math.round(height * 0.44));
         const high = Math.max(mid, cap);
         return [low, mid, high];
@@ -79,7 +79,7 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
   const height = appHeight();
   /* The wide layout is a vertical drawer: never hide the map controls or the
      forecast pill because of a stale phone height. */
-  const isCompact = !wide && sheetPx > 0 && sheetPx <= 126;
+  const isCompact = !wide && sheetPx > 0 && sheetPx <= 116;
   const hideFabs = !wide && sheetPx > height * 0.62;
   const stowStorm = !wide && sheetPx > height * 0.56;
 
