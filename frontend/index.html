@@ -34,11 +34,19 @@
       document.documentElement.dataset.theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
     var savedGlass = localStorage.getItem('chrok-glass');
-    if (savedGlass === 'on' || savedGlass === 'off') {
-      document.documentElement.dataset.glass = savedGlass;
+    var glassLevel;
+    if (savedGlass === 'on') {
+      glassLevel = 100;
+    } else if (savedGlass === 'off') {
+      glassLevel = 0;
+    } else if (savedGlass !== null && savedGlass !== '' && Number.isFinite(Number(savedGlass))) {
+      glassLevel = Math.max(0, Math.min(100, Math.round(Number(savedGlass))));
     } else {
-      document.documentElement.dataset.glass = /Android/i.test(navigator.userAgent || '') ? 'off' : 'on';
+      glassLevel = /Android/i.test(navigator.userAgent || '') ? 0 : 50;
     }
+    document.documentElement.dataset.glassLevel = String(glassLevel);
+    document.documentElement.dataset.glass = glassLevel === 0 ? 'off' : 'on';
+    document.documentElement.style.setProperty('--glass-level', String(glassLevel / 100));
   } catch (e) {}
 })();
 </script>
