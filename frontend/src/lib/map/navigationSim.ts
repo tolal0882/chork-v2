@@ -48,13 +48,19 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
   let cameraLockUntil = 0;
   let following = false;
   let heading: number | null = null;
+  let arrowDeg: number | null = null;
   let smoothLat: number | null = null;
   let smoothLng: number | null = null;
+  let navZoom = NAVIGATION_ZOOM;
+  let userZooming = false;
 
   function smoothAngle(current: number | null, target: number, delta: number): number {
     if (current === null) return target;
     const turn = ((target - current + 540) % 360) - 180;
-    return (current + turn * (1 - Math.exp(-delta * 7)) + 360) % 360;
+    /* Ignore tiny sub-degree magnetometer noise so the map & arrow feel steady. */
+    if (Math.abs(turn) < 0.8) return current;
+    const step = turn * (1 - Math.exp(-delta * 5.2));
+    return (current + step + 360) % 360;
   }
 
   function headingAhead(progress: number): number {
@@ -80,9 +86,16 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     rider.marker.setLngLat([position.lng, position.lat]);
     const map = getMap();
     const mapBearing = map ? map.getBearing() : 0;
-    const screenBearing = ((worldBearing - mapBearing) % 360 + 360) % 360;
+    const targetScreen = ((worldBearing - mapBearing) % 360 + 360) % 360;
+    /* Unwrap continuous degrees so CSS rotation never spins backwards across 0°/360°. */
+    if (arrowDeg === null) {
+      arrowDeg = targetScreen;
+    } else {
+      const shortest = ((targetScreen - arrowDeg + 540) % 360) - 180;
+      arrowDeg += shortest;
+    }
     const arrow = rider.marker.getElement()?.querySelector<HTMLElement>('.me-arrow-wrap');
-    if (arrow) arrow.style.transform = `rotate(${screenBearing}deg)`;
+    if (arrow) arrow.style.transform = `rotate(${arrowDeg.toFixed(2)}deg)`;
   }
 
   function tick(timestamp: number): void {
@@ -109,7 +122,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     const liveProgress = projectProgressOnPath(nav.path, [smoothLat, smoothLng]);
     nav.progress = liveProgress;
 
-    // Prefer live device compass / GPS heading so the arrow rotates when the user turns
+    // Prefer live device compass / GPS heading so the arrow & camera rotate smoothly when the user turns
     const dLat = targetLat - smoothLat;
     const dLng = targetLng - smoothLng;
     const movedDeg = Math.hypot(dLat, dLng);
@@ -124,12 +137,15 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     const position: Position = { lat: smoothLat, lng: smoothLng, bear: heading };
     setRiderPosition(position, heading);
 
-    if (state.follow && !following) {
+    if (userZooming) {
+      /* Let native pinch/wheel zoom run uninterrupted; track the user's new zoom level. */
+      navZoom = map.getZoom();
+    } else if (state.follow && !following) {
       following = true;
       cameraLockUntil = timestamp + RECENTER_CAMERA_MS;
       map.easeTo({
         center: [position.lng, position.lat],
-        zoom: Math.max(map.getZoom(), NAVIGATION_ZOOM),
+        zoom: navZoom,
         pitch: 60,
         bearing: heading,
         duration: RECENTER_CAMERA_MS,
@@ -140,7 +156,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     } else if (timestamp >= cameraLockUntil) {
       map.jumpTo({
         center: [position.lng, position.lat],
-        zoom: Math.max(map.getZoom(), NAVIGATION_ZOOM),
+        zoom: navZoom,
         pitch: 60,
         bearing: heading,
       });
@@ -170,14 +186,17 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     nav.progress = projectProgressOnPath(nav.path, HOME);
     nav.arrived = false;
     lastFrame = 0;
-    heading = headingAhead(nav.progress);
+    arrowDeg = null;
+    userZooming = false;
+    navZoom = Math.max(map.getZoom(), NAVIGATION_ZOOM);
+    heading = LIVE_HEADING.deg !== null ? LIVE_HEADING.deg : headingAhead(nav.progress);
     following = true;
     cameraLockUntil = performance.now() + INITIAL_CAMERA_MS;
     const start: Position = { lat: HOME[0], lng: HOME[1], bear: heading };
     setRiderPosition(start, heading);
     map.easeTo({
       center: [start.lng, start.lat],
-      zoom: Math.max(map.getZoom(), NAVIGATION_ZOOM),
+      zoom: navZoom,
       pitch: 60,
       bearing: heading,
       duration: INITIAL_CAMERA_MS,
@@ -185,5 +204,11 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     });
   }
 
-  return { begin, tick };
+  function setUserZooming(active: boolean): void {
+    userZooming = active;
+    const map = getMap();
+    if (map) navZoom = map.getZoom();
+  }
+
+  return { begin, tick, setUserZooming };
 }

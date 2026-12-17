@@ -3,35 +3,65 @@ import { getPreference, setPreference } from '../lib/platform/preferences';
 
 export type GlassMode = 'on' | 'off';
 
-/** Default Liquid Glass OFF on Android phones/tablets, and ON for iOS, iPadOS, macOS, and Windows. */
-export function defaultGlassForPlatform(): GlassMode {
+/** Default Liquid Glass 0% (OFF) on Android phones/tablets, and 100% (ON) for iOS, iPadOS, macOS, and Windows. */
+export function defaultGlassLevelForPlatform(): number {
   if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
-    return 'off';
+    return 0;
   }
-  return 'on';
+  return 100;
 }
 
-/** Explicit data-glass or saved user preference wins; otherwise uses OS default (Android: off, iOS/iPadOS/macOS/Windows: on). */
-export function effectiveGlass(): GlassMode {
-  const value = document.documentElement.dataset.glass;
-  if (value === 'on' || value === 'off') return value;
+export function defaultGlassForPlatform(): GlassMode {
+  return defaultGlassLevelForPlatform() > 0 ? 'on' : 'off';
+}
+
+function clampLevel(n: number): number {
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+/** Explicit data-glass-level or saved user preference wins; migrates legacy 'on'/'off' values. */
+export function effectiveGlassLevel(): number {
+  const attr = document.documentElement.dataset.glassLevel;
+  if (attr !== undefined && attr !== '') {
+    const parsed = Number(attr);
+    if (Number.isFinite(parsed)) return clampLevel(parsed);
+  }
   const saved = getPreference('glass', '');
-  if (saved === 'on' || saved === 'off') return saved;
-  return defaultGlassForPlatform();
+  if (saved === 'on') return 100;
+  if (saved === 'off') return 0;
+  if (saved !== '') {
+    const parsed = Number(saved);
+    if (Number.isFinite(parsed)) return clampLevel(parsed);
+  }
+  return defaultGlassLevelForPlatform();
+}
+
+export function applyGlassLevel(level: number): void {
+  const clamped = clampLevel(level);
+  const root = document.documentElement;
+  root.dataset.glassLevel = String(clamped);
+  root.dataset.glass = clamped === 0 ? 'off' : 'on';
+  root.style.setProperty('--glass-level', String(clamped / 100));
 }
 
 function subscribe(listener: () => void): () => void {
   const observer = new MutationObserver(listener);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-glass'] });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-glass', 'data-glass-level'],
+  });
   return () => observer.disconnect();
 }
 
 export function useLiquidGlass() {
-  const mode = useSyncExternalStore(subscribe, effectiveGlass);
-  const toggle = useCallback(() => {
-    const next: GlassMode = effectiveGlass() === 'off' ? 'on' : 'off';
-    setPreference('glass', next);
-    document.documentElement.dataset.glass = next;
+  const level = useSyncExternalStore(subscribe, effectiveGlassLevel);
+  const setLevel = useCallback((next: number) => {
+    const clamped = clampLevel(next);
+    setPreference('glass', String(clamped));
+    applyGlassLevel(clamped);
   }, []);
-  return { enabled: mode !== 'off', toggle };
+  const toggle = useCallback(() => {
+    setLevel(effectiveGlassLevel() === 0 ? 100 : 0);
+  }, [setLevel]);
+  return { level, enabled: level > 0, setLevel, toggle };
 }

@@ -159,15 +159,46 @@ export function useDashboard() {
     const attach = () => {
       if (compassActiveRef.current) return;
       compassActiveRef.current = true;
+      let hasAbsolute = false;
+      let filteredHeading: number | null = null;
+
+      const screenAngle = (): number => {
+        if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number') {
+          return screen.orientation.angle;
+        }
+        const winOrient = (window as Window & { orientation?: number }).orientation;
+        return typeof winOrient === 'number' ? winOrient : 0;
+      };
+
+      const pushHeading = (raw: number) => {
+        const compensated = ((raw + screenAngle()) % 360 + 360) % 360;
+        if (filteredHeading === null) {
+          filteredHeading = compensated;
+        } else {
+          const delta = ((compensated - filteredHeading + 540) % 360) - 180;
+          if (Math.abs(delta) < 1.0) return;
+          filteredHeading = (filteredHeading + delta * 0.22 + 360) % 360;
+        }
+        setLiveHeading(filteredHeading, 'compass');
+      };
+
+      const onAbsolute = (event: DeviceOrientationEvent) => {
+        if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
+          hasAbsolute = true;
+          pushHeading((360 - event.alpha) % 360);
+        }
+      };
+
       const onOrient = (event: DeviceOrientationEvent) => {
         const webkitHeading = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
         if (typeof webkitHeading === 'number' && Number.isFinite(webkitHeading)) {
-          setLiveHeading(webkitHeading, 'compass');
-        } else if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
-          setLiveHeading((360 - event.alpha) % 360, 'compass');
+          pushHeading(webkitHeading);
+        } else if (!hasAbsolute && event.absolute && typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
+          pushHeading((360 - event.alpha) % 360);
         }
       };
-      window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+
+      window.addEventListener('deviceorientationabsolute', onAbsolute as EventListener, true);
       window.addEventListener('deviceorientation', onOrient, true);
     };
 
@@ -614,6 +645,8 @@ export function useDashboard() {
         toast.show(copy.mapUnavailable);
         return;
       }
+      /* Request compass permission synchronously inside the user tap gesture (required on iOS Safari). */
+      startCompassWatch();
       if (routeDebounceRef.current !== null) {
         window.clearTimeout(routeDebounceRef.current);
         routeDebounceRef.current = null;
@@ -807,6 +840,9 @@ export function useDashboard() {
     setThemeMode(mode: ThemePref) {
       trackUserAction('set_theme_mode', { mode }, HOME);
       theme.setMode(mode);
+    },
+    setLiquidGlassLevel(level: number) {
+      liquidGlass.setLevel(level);
     },
     toggleLiquidGlass() {
       trackUserAction('toggle_liquid_glass', { next: !liquidGlass.enabled }, HOME);

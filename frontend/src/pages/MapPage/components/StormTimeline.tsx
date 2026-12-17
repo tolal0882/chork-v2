@@ -1,20 +1,28 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Icon } from '../../../components/Icon';
 import { FORECAST_STEPS, STORM_COLORS } from '../../../lib/floodRisk';
+import type { View } from '../../../types';
 import { useView } from '../ViewContext';
 
 interface StormTimelineProps {
   hidden: boolean;
   stow: boolean;
+  view: View;
   onSelect: (step: number) => void;
 }
 
-/** The floating "Now / +15m / +30m / +45m / +60m" forecast scrubber with smooth swipe & compact toggle. */
-export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
+/** The floating "Now / +15m / +30m / +45m / +60m" forecast scrubber with smooth swipe & compact animation. */
+export function StormTimeline({ hidden, stow, view, onSelect }: StormTimelineProps) {
   const { copy, step } = useView();
   const segRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [compact, setCompact] = useState(false);
+
+  /* Expanded by default on explore; auto-compact when inspecting a place (which has its own slider). */
+  useEffect(() => {
+    if (view === 'place') setCompact(true);
+    else if (view === 'explore') setCompact(false);
+  }, [view]);
 
   const pickFromClientX = (clientX: number) => {
     const el = segRef.current;
@@ -60,15 +68,21 @@ export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
       >
         <Icon name="cloud" />
       </button>
-      {compact ? (
-        <button type="button" className="storm-compact-lbl" onClick={() => setCompact(false)}>
+      <div className="storm-track">
+        <button
+          type="button"
+          className="storm-compact-lbl"
+          tabIndex={compact ? 0 : -1}
+          aria-hidden={!compact}
+          onClick={() => setCompact(false)}
+        >
           {step ? `+${step * 15}m` : copy.rainSoon}
         </button>
-      ) : (
         <div
           className="ss"
           id="stormSeg"
           ref={segRef}
+          aria-hidden={compact}
           style={{ touchAction: 'none', position: 'relative' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -86,6 +100,7 @@ export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
           {FORECAST_STEPS.map((i) => (
             <button
               key={i}
+              tabIndex={compact ? -1 : 0}
               aria-pressed={i === step}
               aria-label={i ? `+${i * 15} ${copy.min}` : copy.now}
               onClick={() => onSelect(i)}
@@ -94,7 +109,7 @@ export function StormTimeline({ hidden, stow, onSelect }: StormTimelineProps) {
             </button>
           ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }

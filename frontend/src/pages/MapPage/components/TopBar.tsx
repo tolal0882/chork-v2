@@ -21,13 +21,13 @@ interface TopBarProps {
   profileButtonRef: RefObject<HTMLButtonElement | null>;
   accountOpen: boolean;
   themePref: ThemePref;
-  liquidGlass: boolean;
+  liquidGlassLevel: number;
   onBack: () => void;
   onSearchFocus: () => void;
   onQueryChange: (query: string) => void;
   onToggleLanguage: () => void;
   onSelectThemeMode: (mode: ThemePref) => void;
-  onToggleLiquidGlass: () => void;
+  onChangeLiquidGlassLevel: (level: number) => void;
   onToggleAccount: () => void;
   onCloseAccount: () => void;
   onLogout: () => void;
@@ -173,25 +173,30 @@ export function TopBar(props: TopBarProps) {
             </span>
           </div>
         )}
-        <button
-          type="button"
-          className="profile-lang profile-switch"
-          id="glassBtn"
-          role="menuitemcheckbox"
-          aria-checked={props.liquidGlass}
-          onClick={props.onToggleLiquidGlass}
-        >
-          <span className="profile-switch-label">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-            </svg>
-            {copy.liquidGlass}
-          </span>
-          <span className={`glass-pill${props.liquidGlass ? ' on' : ''}`}>
-            {props.liquidGlass ? copy.glassOn : copy.glassOff}
-          </span>
-        </button>
+        <div className="glass-slider-card" id="glassBtn">
+          <div className="glass-slider-head">
+            <span className="profile-switch-label">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+              </svg>
+              {copy.liquidGlass}
+            </span>
+            <span className={`glass-pill${props.liquidGlassLevel > 0 ? ' on' : ''}`}>
+              {props.liquidGlassLevel}%
+            </span>
+          </div>
+          <input
+            type="range"
+            className="glass-range"
+            aria-label={copy.liquidGlass}
+            min={0}
+            max={100}
+            step={1}
+            value={props.liquidGlassLevel}
+            onChange={(e) => props.onChangeLiquidGlassLevel(Number(e.target.value))}
+          />
+        </div>
         <div className="theme-seg lang-seg" id="lang" role="group" aria-label="Language" data-lang={state.lang}>
           <span
             className="theme-seg-thumb"

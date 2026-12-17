@@ -180,8 +180,10 @@ export function createMapController(env: MapEnv) {
     });
     instance.on('zoomstart', (e) => {
       if (!e.originalEvent) return;
-      const state = env.getState();
-      if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
+      if (env.getState().view === 'nav') sim.setUserZooming(true);
+    });
+    instance.on('zoomend', () => {
+      if (env.getState().view === 'nav') sim.setUserZooming(false);
     });
     instance.on('click', (event) => {
       const targetEl = event.originalEvent?.target as HTMLElement | null;

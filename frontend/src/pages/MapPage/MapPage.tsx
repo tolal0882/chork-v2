@@ -4,6 +4,7 @@ import tokensCss from '../../styles/tokens.css?inline';
 import baseCss from '../../styles/base.css?inline';
 import dashboardCss from '../../styles/dashboard.css?inline';
 import responsiveCss from '../../styles/responsive.css?inline';
+import { applyGlassLevel } from '../../hooks/useLiquidGlass';
 import { STORM_TINT } from '../../lib/floodRisk';
 import { DirectionsPanel } from './components/DirectionsPanel';
 import { ExplorePanel } from './components/ExplorePanel';
@@ -29,10 +30,8 @@ export function MapPage() {
     if (!document.documentElement.dataset.theme) {
       document.documentElement.dataset.theme = dash.theme.theme;
     }
-    if (!document.documentElement.dataset.glass) {
-      document.documentElement.dataset.glass = dash.liquidGlass.enabled ? 'on' : 'off';
-    }
-  }, [dash.theme.theme, dash.liquidGlass.enabled]);
+    applyGlassLevel(dash.liquidGlass.level);
+  }, [dash.theme.theme, dash.liquidGlass.level]);
   const searching = view === 'search';
   const navigating = view === 'nav';
 
@@ -59,13 +58,13 @@ export function MapPage() {
           profileButtonRef={dash.profileButtonRef}
           accountOpen={dash.accountOpen}
           themePref={dash.theme.pref}
-          liquidGlass={dash.liquidGlass.enabled}
+          liquidGlassLevel={dash.liquidGlass.level}
           onBack={commands.back}
           onSearchFocus={commands.searchFocused}
           onQueryChange={commands.setQuery}
           onToggleLanguage={commands.toggleLanguage}
           onSelectThemeMode={commands.setThemeMode}
-          onToggleLiquidGlass={commands.toggleLiquidGlass}
+          onChangeLiquidGlassLevel={commands.setLiquidGlassLevel}
           onToggleAccount={commands.toggleAccountMenu}
           onCloseAccount={() => commands.closeAccountMenu(false)}
           onLogout={commands.logout}
@@ -94,6 +93,7 @@ export function MapPage() {
         <StormTimeline
           hidden={searching || navigating || view === 'dir'}
           stow={sheet.stowStorm}
+          view={view}
           onSelect={(step) => commands.selectStep(step, true)}
         />
 

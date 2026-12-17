@@ -6,7 +6,7 @@
    tiles are runtime cached, so a map you have already viewed still paints
    when the network drops. */
 
-const VERSION = 'v87';
+const VERSION = 'v88';
 const CACHE = `chrok-${VERSION}`;
 
 /* Minimal shell cached at install. These MUST cache or the install is rejected. */
