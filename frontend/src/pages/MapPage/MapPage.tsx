@@ -32,6 +32,10 @@ export function MapPage() {
     }
     applyGlassLevel(dash.liquidGlass.level);
   }, [dash.theme.theme, dash.liquidGlass.level]);
+
+  useEffect(() => {
+    document.getElementById('pane')?.scrollTo(0, 0);
+  }, [view, state.cur]);
   const searching = view === 'search';
   const navigating = view === 'nav';
 

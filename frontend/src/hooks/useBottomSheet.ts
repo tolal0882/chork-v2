@@ -93,11 +93,12 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
   );
 
   const height = appHeight();
-  /* The wide layout is a vertical drawer: never hide the map controls or the
-     forecast pill because of a stale phone height. */
-  const isCompact = !wide && sheetPx > 0 && sheetPx <= 116;
-  const hideFabs = !wide && sheetPx > height * 0.62;
-  const stowStorm = !wide && sheetPx > height * 0.56;
+  const isLandscapeSidebar = !wide && height < 600 && (appRef.current?.clientWidth || innerWidth) > height;
+  /* The wide layout and landscape phone sidebar are full-height drawers: never hide
+     list content, map controls, or the forecast pill because of a stale portrait height. */
+  const isCompact = !wide && !isLandscapeSidebar && sheetPx > 0 && sheetPx <= 116;
+  const hideFabs = !wide && !isLandscapeSidebar && sheetPx > height * 0.62;
+  const stowStorm = !wide && !isLandscapeSidebar && sheetPx > height * 0.56;
 
   const handleProps = {
     onPointerDown(event: ReactPointerEvent<HTMLElement>) {
