@@ -510,7 +510,10 @@ export function useDashboard() {
               : {}),
           };
           dispatch({ type: 'updateRoute', route: nextRoute });
-          if (refit) afterCommit(() => map()?.flyRoute(nextRoute));
+          afterCommit(() => {
+            if (!wideNow()) sheet.setHeight(snap('dir', 1));
+            if (refit) map()?.flyRoute(nextRoute);
+          });
         };
         if (remaining > 0) {
           window.setTimeout(commit, remaining);
@@ -559,9 +562,11 @@ export function useDashboard() {
       );
       const route = routeService.buildRoute(ref);
       dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
-      /* Route cards and Start must be visible immediately on phones. */
-      sheet.setHeight(snap('dir', 1));
-      afterCommit(() => map()?.flyRoute(route));
+      /* Fit tightly to DirectionsPanel content after React renders so there is zero blank space. */
+      afterCommit(() => {
+        if (!wideNow()) sheet.setHeight(snap('dir', 1));
+        map()?.flyRoute(route);
+      });
       scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 1800, refit: false });
       return route;
     },
