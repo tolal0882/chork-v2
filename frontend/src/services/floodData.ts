@@ -16,11 +16,11 @@ export const customPin: Place = {
   sub: 'Selected on map',
 };
 
-export function setCustomPin(latLng: LatLng, label?: string): Ref {
+export function setCustomPin(latLng: LatLng, label?: string, labelKm?: string, sub?: string): Ref {
   customPin.p = latLng;
   customPin.n = label ?? `Pinned (${latLng[0].toFixed(4)}, ${latLng[1].toFixed(4)})`;
-  customPin.k = label ?? `ទីតាំង (${latLng[0].toFixed(4)}, ${latLng[1].toFixed(4)})`;
-  customPin.sub = 'Selected on map';
+  customPin.k = labelKm ?? label ?? `ទីតាំង (${latLng[0].toFixed(4)}, ${latLng[1].toFixed(4)})`;
+  customPin.sub = sub ?? 'Selected on map';
   return { kind: 'p', i: -1 };
 }
 

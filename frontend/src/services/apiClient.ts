@@ -60,6 +60,19 @@ export interface RemoteRouteOption {
   segment_congestion: number[];
 }
 
+export interface RemotePlace {
+  id: number;
+  name: string;
+  name_km: string;
+  category: string;
+  subcategory: string;
+  sub: string;
+  address: string;
+  lat: number;
+  lng: number;
+  elevation_m: number;
+}
+
 async function getJson<T>(path: string): Promise<T | null> {
   if (!CONFIG.apiBaseUrl) return null;
   try {
@@ -75,6 +88,8 @@ export const fetchRainNowcast = () => getJson<RainNowcastResponse>('/flood/rain'
 export const fetchFloodSpots = () => getJson<RemoteFloodSpot[]>('/flood/spots');
 export const fetchFloodImpact = (step = 0) => getJson<RemoteFloodImpactZone[]>(`/flood/impact?step=${step}`);
 export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`);
+export const searchLivePlaces = (query: string, limit = 25) =>
+  getJson<RemotePlace[]>(`/places/search?q=${encodeURIComponent(query)}&limit=${limit}`);
 
 export async function planLiveRoute(body: {
   origin_lat: number;
