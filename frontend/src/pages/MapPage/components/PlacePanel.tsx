@@ -78,13 +78,24 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
             {alertOn ? copy.alertOn : copy.alertMe}
           </button>
         )}
-        <button className="act" id="pSave" onClick={onSave}>
+        <button
+          className={`act act-ico${isSaved ? ' on' : ''}`}
+          id="pSave"
+          aria-label={isSaved ? copy.saved : copy.save}
+          aria-pressed={isSaved}
+          title={isSaved ? copy.saved : copy.save}
+          onClick={onSave}
+        >
           <Icon name="star" style={isSaved ? { fill: 'currentColor' } : undefined} />
-          {isSaved ? copy.saved : copy.save}
         </button>
-        <button className="act" id="pShare" onClick={onShare}>
+        <button
+          className="act act-ico"
+          id="pShare"
+          aria-label={copy.share}
+          title={copy.share}
+          onClick={onShare}
+        >
           <Icon name="share" />
-          {copy.share}
         </button>
       </div>
       {spot && (

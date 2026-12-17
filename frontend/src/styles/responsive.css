@@ -27,8 +27,9 @@
   .pane{gap:12px;padding:2px max(14px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
   .h1{font-size:20px}
   .row{padding:11px 0}
-  .acts{gap:7px}
+  .acts{gap:6px}
   .act{padding:8px 13px;min-height:38px;font-size:12.5px}
+  .act.act-ico{width:38px;min-width:38px;height:38px;padding:0}
 
   .fab-r{right:max(10px,env(safe-area-inset-right,0px));gap:8px}
   .rb{width:44px;height:44px}
