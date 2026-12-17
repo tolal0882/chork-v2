@@ -26,14 +26,17 @@ export function createRadar(cells: RainCell[]) {
 
     // Wind blows *from* windDirDeg toward (windDirDeg + 180)
     const blowRad = ((LIVE_WEATHER.windDirDeg + 180) * Math.PI) / 180;
+    const dirX = Math.sin(blowRad);
+    const dirY = Math.cos(blowRad);
     const windFactor = 0.6 + Math.min(2.4, LIVE_WEATHER.windSpeedKmh / 10);
-    const degPerSec = 0.00055 * windFactor;
-    const vx = Math.sin(blowRad) * degPerSec;
-    const vy = Math.cos(blowRad) * degPerSec;
+    const degPerSec = 0.00005 * windFactor;
+    const vx = dirX * degPerSec;
+    const vy = dirY * degPerSec;
 
     // Shift storm field forward along real wind vector per forecast step (+0..+60m)
-    const stepShiftLon = vx * activeStep * 28;
-    const stepShiftLat = vy * activeStep * 28;
+    const stepDeg = 0.012 * windFactor;
+    const stepShiftLon = dirX * stepDeg * activeStep;
+    const stepShiftLat = dirY * stepDeg * activeStep;
 
     const rainMm = LIVE_WEATHER.stepsMmPerHr[activeStep] ?? 0;
     const baseOpacity = RADAR_OPACITY[activeStep] ?? RADAR_OPACITY[0];
@@ -43,16 +46,16 @@ export function createRadar(cells: RainCell[]) {
     const features: GeoJSON.Feature[] = [];
     cells.forEach((cell, idx) => {
       const cx = wrap(
-        cell.lon + vx * elapsedSec + stepShiftLon + Math.sin(elapsedSec * 0.35 + cell.ph) * 0.003,
+        cell.lon + vx * elapsedSec + stepShiftLon + Math.sin(elapsedSec * 0.045 + cell.ph) * 0.0012,
         west,
         spanLon,
       );
       const cy = wrap(
-        cell.lat + vy * elapsedSec + stepShiftLat + Math.cos(elapsedSec * 0.28 + idx) * 0.0025,
+        cell.lat + vy * elapsedSec + stepShiftLat + Math.cos(elapsedSec * 0.036 + idx) * 0.001,
         south,
         spanLat,
       );
-      const spin = (idx % 2 === 0 ? 1 : -1) * (elapsedSec * (0.45 + (idx % 3) * 0.14) + cell.ph + activeStep * 0.55);
+      const spin = (idx % 2 === 0 ? 1 : -1) * (elapsedSec * (0.045 + (idx % 3) * 0.012) + cell.ph + activeStep * 0.55);
       const rScale = cell.r * coverMult;
 
       // 3 rotating wispy cloud lobes orbiting the storm cell center
@@ -153,7 +156,7 @@ export function createRadar(cells: RainCell[]) {
 
   function tick(map: MapLibreMap | null, timestamp: number): void {
     if (!visible || !map) return;
-    if (timestamp - lastDrawTs < 80) return;
+    if (timestamp - lastDrawTs < 100) return;
     lastDrawTs = timestamp;
     try {
       const src = map.getSource('chrok-radar') as GeoJSONSource | undefined;
