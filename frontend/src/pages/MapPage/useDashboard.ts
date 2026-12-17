@@ -891,6 +891,30 @@ export function useDashboard() {
       }
     },
 
+    goHome() {
+      routeReqRef.current++;
+      if (routeDebounceRef.current !== null) {
+        window.clearTimeout(routeDebounceRef.current);
+        routeDebounceRef.current = null;
+      }
+      if (routeHoldTimerRef.current !== null) {
+        window.clearTimeout(routeHoldTimerRef.current);
+        routeHoldTimerRef.current = null;
+      }
+      nav.current = { path: null, progress: 0, arrived: false };
+      setRouteLoading(false);
+      setStartingNav(false);
+      setAccountOpen(false);
+      dispatch({ type: 'goHome' });
+      afterCommit(() => {
+        requestAnimationFrame(() => {
+          if (!wideNow()) sheet.setHeight(snap('explore', 0));
+        });
+        map()?.flyTo(HOME, 0.85);
+      });
+      startGpsWatch(true, true);
+    },
+
     locate() {
       trackUserAction('locate_pressed', {}, HOME);
       startGpsWatch(true, true);

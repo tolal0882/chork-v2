@@ -29,6 +29,7 @@ interface TopBarProps {
   mapStyle: MapStyleId;
   liquidGlassLevel: number;
   onBack: () => void;
+  onGoHome: () => void;
   onSearchFocus: () => void;
   onQueryChange: (query: string) => void;
   onToggleLanguage: () => void;
@@ -98,9 +99,18 @@ export function TopBar(props: TopBarProps) {
   return (
     <div className="top" id="top" ref={props.topRef}>
       <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
-        <span className={`nav-logo${searchActive ? ' collapsed' : ''}`} id="sMark" aria-hidden={searchActive}>
+        <button
+          type="button"
+          className={`nav-logo${searchActive ? ' collapsed' : ''}`}
+          id="sMark"
+          aria-label="Chrok"
+          title="Chrok"
+          aria-hidden={searchActive}
+          tabIndex={searchActive ? -1 : 0}
+          onClick={props.onGoHome}
+        >
           <img src={`${import.meta.env.BASE_URL}chrok-logo.png`} alt="CHROK" height={32} />
-        </span>
+        </button>
 
         <div className={`srch-box${searchActive ? ' open' : ''}`}>
           <button

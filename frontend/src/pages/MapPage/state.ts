@@ -39,6 +39,7 @@ export type Action =
   | { type: 'startNavigation' }
   | { type: 'exitNavigation'; wide: boolean }
   | { type: 'back'; wide: boolean }
+  | { type: 'goHome' }
   | { type: 'enterSearch'; purpose: AppState['searchPurpose']; returnTo: AppState['searchReturn'] }
   | { type: 'setQuery'; query: string }
   | { type: 'toggleSaved' }
@@ -123,6 +124,18 @@ function apply(state: AppState, action: Action): AppState {
         drawerOpen,
       };
     }
+    case 'goHome':
+      return {
+        ...state,
+        view: 'explore',
+        cat: -1,
+        cur: null,
+        R: null,
+        query: '',
+        searchPurpose: 'place',
+        searchReturn: 'explore',
+        showLay: false,
+      };
     case 'enterSearch':
       return state.view === 'nav'
         ? state

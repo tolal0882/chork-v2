@@ -35,7 +35,7 @@
   .rb{width:44px;height:44px}
   .rb.dirb{width:52px;height:52px;border-radius:16px}
 
-  .layers{right:max(10px,env(safe-area-inset-right,0px));margin-right:50px;width:min(300px,calc(100vw - 72px));grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px;border-radius:18px}
+  .layers{right:max(10px,env(safe-area-inset-right,0px));margin-right:50px;width:min(300px,calc(100vw - 72px));grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px;border-radius:18px}
   .lay span.sq{width:42px;height:42px;border-radius:12px}
   .layers .lay.trow{grid-column:1/-1}
 
@@ -95,7 +95,7 @@
   .fab-r.low{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .rb{width:44px;height:44px}
   .rb.dirb{width:50px;height:50px;border-radius:16px}
-  .layers{right:calc(62px + env(safe-area-inset-right,0px));top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin:0;width:min(320px,calc(100vw - var(--sideW) - 86px));grid-template-columns:repeat(3,minmax(0,1fr))}
+  .layers{right:calc(62px + env(safe-area-inset-right,0px));top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin:0;width:min(320px,calc(100vw - var(--sideW) - 86px));grid-template-columns:repeat(4,minmax(0,1fr))}
   .storm{left:calc(var(--sideLeft) + var(--sideW) + 12px);right:calc(72px + env(safe-area-inset-right,0px));margin-inline:auto;width:max-content;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .app[data-drawer="closed"] .storm{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px))}
   .attr{left:calc(var(--sideLeft) + var(--sideW) + 12px);bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:180px}

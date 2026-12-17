@@ -65,6 +65,7 @@ export function MapPage() {
           mapStyle={dash.mapStyle.style}
           liquidGlassLevel={dash.liquidGlass.level}
           onBack={commands.back}
+          onGoHome={commands.goHome}
           onSearchFocus={commands.searchFocused}
           onQueryChange={commands.setQuery}
           onToggleLanguage={commands.toggleLanguage}

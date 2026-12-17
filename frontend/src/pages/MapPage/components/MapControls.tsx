@@ -5,9 +5,8 @@ import type { IconName } from '../../../components/icons';
 import type { AppState, LayerName } from '../../../types';
 import { useView } from '../ViewContext';
 
-const LAYER_ROWS: [LayerName, IconName, 'lTrafficShort' | 'lShelters' | 'lPlaces' | 'l3d' | 'lRadar'][] = [
+const LAYER_ROWS: [LayerName, IconName, 'lTrafficShort' | 'lPlaces' | 'l3d' | 'lRadar'][] = [
   ['traffic', 'car', 'lTrafficShort'],
-  ['shelters', 'shelter', 'lShelters'],
   ['places', 'pin', 'lPlaces'],
   ['b3d', 'cube', 'l3d'],
   ['radar', 'cloud', 'lRadar'],

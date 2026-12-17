@@ -49,7 +49,7 @@
 .rb.dirb{width:56px;height:56px;border-radius:18px;background:var(--brand);color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 24px -6px color-mix(in srgb,var(--brand) 70%,transparent)}
 .rb.dirb svg.i{width:26px;height:26px}
 .rb.on{color:var(--brand)}
-.layers{position:absolute;z-index:6;right:max(12px,env(safe-area-inset-right,0px));top:128px;margin-right:56px;border-radius:20px;padding:10px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(356px,calc(100% - 76px));max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+.layers{position:absolute;z-index:6;right:max(12px,env(safe-area-inset-right,0px));top:128px;margin-right:56px;border-radius:20px;padding:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:min(320px,calc(100% - 76px));max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 .layers h3{grid-column:1/-1;margin:0 2px 2px;font:600 13px var(--f-d)}
 .lay{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;font-size:10.5px;font-weight:600;text-align:center;padding-bottom:1px}
 .lay span.sq{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;background:var(--chip);border:2px solid transparent;transition:border-color .2s,color .2s}
@@ -158,7 +158,7 @@
 @media (max-width:380px){.storm .sic{width:28px;height:28px}.storm button{padding:0 4px;font-size:11.5px}.storm{gap:3px}}
 @media (max-width:767px) and (max-height:520px){.app[data-view="dir"] .storm{display:none}.top{top:calc(4px + env(safe-area-inset-top,0px));gap:6px}.chips{padding:0 2px 2px}.storm{bottom:calc(var(--sheetH) + 10px)}.toast{bottom:calc(var(--sheetH) + 72px);font-size:12px;padding:9px 14px}}
 @media (max-width:767px) and (max-height:720px){.fab-r.high{flex-direction:row;align-items:center}}
-@media (max-width:360px){.layers{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:8px;width:calc(100% - 70px)}.lay span.sq{width:42px;height:42px;border-radius:12px}.lay{font-size:9.5px;gap:5px}}
+@media (max-width:360px){.layers{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px;width:calc(100% - 70px)}.lay span.sq{width:42px;height:42px;border-radius:12px}.lay{font-size:9.5px;gap:5px}}
 
 /* Press and hover feedback. Touch gets a small press-in scale, pointers get
    quiet glass highlights. */
