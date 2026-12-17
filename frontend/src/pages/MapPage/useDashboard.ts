@@ -80,8 +80,7 @@ export function useDashboard() {
   );
 
   const toggleDrawerRef = useRef<() => void>(() => {});
-  const sheet = useBottomSheet({ appRef, wide: viewport.wide, onToggleDrawer: () => toggleDrawerRef.current() });
-  sheet.trackView(state.view);
+  const sheet = useBottomSheet({ appRef, wide: viewport.wide, view: state.view, onToggleDrawer: () => toggleDrawerRef.current() });
 
   const map = () => mapController.current;
   /** Camera moves wait for React to commit, so they measure the new layout. */

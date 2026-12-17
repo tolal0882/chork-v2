@@ -7,6 +7,7 @@ const nearestSnap = (height: number, snaps: number[]): number =>
 interface SheetOptions {
   appRef: RefObject<HTMLElement | null>;
   wide: boolean;
+  view: View;
   onToggleDrawer: () => void;
 }
 
@@ -14,7 +15,7 @@ interface SheetOptions {
  * Phone: a draggable bottom sheet with snap points.
  * Tablet/desktop: a left drawer; only the chevron / handle click matters there.
  */
-export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
+export function useBottomSheet({ appRef, wide, view, onToggleDrawer }: SheetOptions) {
   const [sheetPx, setSheetPx] = useState(0);
   const [dragging, setDragging] = useState(false);
   const heightRef = useRef(0);
@@ -94,9 +95,9 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
 
   const height = appHeight();
   const isLandscapeSidebar = !wide && height < 600 && (appRef.current?.clientWidth || innerWidth) > height;
-  /* The wide layout and landscape phone sidebar are full-height drawers: never hide
-     list content, map controls, or the forecast pill because of a stale portrait height. */
-  const isCompact = !wide && !isLandscapeSidebar && sheetPx > 0 && sheetPx <= 116;
+  /* Compact mode only applies to the Explore bar on portrait phones; Place and
+     Directions sheets must always render and measure their full content height. */
+  const isCompact = !wide && !isLandscapeSidebar && view === 'explore' && sheetPx > 0 && sheetPx <= 116;
   const hideFabs = !wide && !isLandscapeSidebar && sheetPx > height * 0.62;
   const stowStorm = !wide && !isLandscapeSidebar && sheetPx > height * 0.56;
 
@@ -130,7 +131,8 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
     setHeight(target);
   }
 
-  const viewRef = useRef<View>('explore');
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
   function snapPointsForDrag() {
     return snapPoints(viewRef.current);
   }
