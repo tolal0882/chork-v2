@@ -178,7 +178,9 @@ where
         if adj[i].len() < 2 {
             continue;
         }
-        if !adj[i].iter().any(|&(_, ei, _)| allow_hw(edges[ei].hw_id)) {
+        // Always anchor the seed on a real street (motorway..residential, hw_id <= 6)
+        // so comp_walk doesn't trap on an isolated park footpath near Independence Monument.
+        if !adj[i].iter().any(|&(_, ei, _)| edges[ei].hw_id <= 6 && allow_hw(edges[ei].hw_id)) {
             continue;
         }
         let d2 = (n[0] - 11.5564).powi(2) + (n[1] - 104.9282).powi(2);

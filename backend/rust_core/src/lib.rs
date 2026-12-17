@@ -157,7 +157,7 @@ fn predict_traffic(
     };
     let hour = (base_hour + step_hours) % 24.0;
     let step_norm = ((step as f64) / 4.0).min(1.0);
-    let out = traffic_mlp.predict(&[
+    let (o0, o1) = traffic_mlp.predict_pair(&[
         (2.0 * PI * hour / 24.0).sin(),
         (2.0 * PI * hour / 24.0).cos(),
         if is_weekend { 1.0 } else { 0.0 },
@@ -168,8 +168,8 @@ fn predict_traffic(
         flood_cm as f64,
         step_norm,
     ]);
-    let cong = ((out.first().copied().unwrap_or(0.35).clamp(0.06, 0.99)) * 100.0).round() / 100.0;
-    let speed = ((out.get(1).copied().unwrap_or(0.65).clamp(0.14, 1.0)) * 100.0).round() / 100.0;
+    let cong = ((o0.clamp(0.06, 0.99)) * 100.0).round() / 100.0;
+    let speed = ((o1.clamp(0.14, 1.0)) * 100.0).round() / 100.0;
     (cong, speed)
 }
 
