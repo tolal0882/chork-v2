@@ -15,7 +15,7 @@ export function Sheet({ hidden, dragging, drawerOpen, handleProps, onToggleDrawe
   const { copy } = useView();
   const label = drawerOpen ? copy.collapse : copy.expand;
   return (
-    <div className={`sheet glass${dragging ? ' drag' : ''}`} id="sheet" hidden={hidden}>
+    <div className={`sheet solid${dragging ? ' drag' : ''}`} id="sheet" hidden={hidden}>
       <div className="handle" id="handle" {...handleProps}>
         <i />
         <button

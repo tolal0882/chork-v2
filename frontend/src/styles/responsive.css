@@ -62,7 +62,7 @@
   .profile-menu{top:54px;right:0;width:min(260px,calc(100vw - var(--sideW) - 28px))}
   .dir-top{width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;padding:8px;border-radius:18px;box-sizing:border-box}
 
-  .sheet{left:var(--sideLeft);right:auto;top:calc(12px + env(safe-area-inset-top,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:var(--sideW);height:auto!important;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:22px;border:1px solid var(--gedge);overflow:hidden}
+  .sheet{left:var(--sideLeft);right:auto;top:calc(12px + env(safe-area-inset-top,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:var(--sideW);height:auto!important;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:22px;border:1px solid var(--solid-edge);overflow:hidden}
   .app[data-drawer="closed"] .sheet{bottom:auto;width:54px;height:48px!important;max-height:48px;border-radius:999px}
   .app[data-drawer="closed"] .sheet .pane{display:none}
   .handle{display:flex;align-items:center;justify-content:flex-end;min-height:40px;padding:4px 8px;cursor:pointer;touch-action:auto}
@@ -98,7 +98,7 @@
   .chips{padding-bottom:4px}
   .dir-top{max-height:calc(100dvh - 240px);overflow-y:auto;border-radius:22px}
 
-  .sheet{left:var(--railLeft);right:auto;top:calc(var(--railY,140px) + 10px);bottom:auto;width:var(--drawerW);height:auto;max-height:calc(100% - var(--railY,140px) - 26px - env(safe-area-inset-bottom,0px));box-sizing:border-box;border:1px solid var(--gedge);border-radius:24px;overflow:hidden;box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh);transition:height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
+  .sheet{left:var(--railLeft);right:auto;top:calc(var(--railY,140px) + 10px);bottom:auto;width:var(--drawerW);height:auto;max-height:calc(100% - var(--railY,140px) - 26px - env(safe-area-inset-bottom,0px));box-sizing:border-box;border:1px solid var(--solid-edge);border-radius:24px;overflow:hidden;box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh);transition:height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
   .app[data-drawer="closed"] .sheet{top:calc(var(--railY,140px) + 10px);bottom:auto;height:58px;max-height:58px}
   .app[data-drawer="closed"] .sheet .pane{display:none}
   .handle{display:flex;align-items:center;justify-content:center;min-height:52px;padding:4px 12px;cursor:pointer;touch-action:auto}
