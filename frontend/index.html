@@ -28,7 +28,11 @@
     var saved = localStorage.getItem('chrok-theme');
     if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
     var savedGlass = localStorage.getItem('chrok-glass');
-    document.documentElement.dataset.glass = savedGlass === 'off' ? 'off' : 'on';
+    if (savedGlass === 'on' || savedGlass === 'off') {
+      document.documentElement.dataset.glass = savedGlass;
+    } else {
+      document.documentElement.dataset.glass = /Android/i.test(navigator.userAgent || '') ? 'off' : 'on';
+    }
   } catch (e) {}
 })();
 </script>

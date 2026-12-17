@@ -923,24 +923,6 @@ body {
   }
 }
 
-:root[data-glass="off"] .m-card,
-:root[data-glass="off"] .m-story-pill {
-  background: #ffffff;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-color: #dde4ef;
-  box-shadow: 0 12px 32px rgba(15, 27, 51, 0.14);
-}
-
-:root[data-glass="off"] .m-input,
-:root[data-glass="off"] .m-card-auth .field input,
-:root[data-glass="off"] .m-card-auth .field select {
-  background: #f6f8fb;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-color: #dde4ef;
-}
-
 @keyframes mStoryFade {
   from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
   to { opacity: 1; transform: translateX(-50%) translateY(0); }

@@ -3,12 +3,21 @@ import { getPreference, setPreference } from '../lib/platform/preferences';
 
 export type GlassMode = 'on' | 'off';
 
-/** Default is Liquid Glass ON; persists user preference in localStorage across sessions. */
+/** Default Liquid Glass OFF on Android phones/tablets, and ON for iOS, iPadOS, macOS, and Windows. */
+export function defaultGlassForPlatform(): GlassMode {
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
+    return 'off';
+  }
+  return 'on';
+}
+
+/** Explicit data-glass or saved user preference wins; otherwise uses OS default (Android: off, iOS/iPadOS/macOS/Windows: on). */
 export function effectiveGlass(): GlassMode {
   const value = document.documentElement.dataset.glass;
   if (value === 'on' || value === 'off') return value;
-  const saved = getPreference('glass', 'on');
-  return saved === 'off' ? 'off' : 'on';
+  const saved = getPreference('glass', '');
+  if (saved === 'on' || saved === 'off') return saved;
+  return defaultGlassForPlatform();
 }
 
 function subscribe(listener: () => void): () => void {
