@@ -69,7 +69,6 @@ export function MapPage() {
           onToggleAccount={commands.toggleAccountMenu}
           onCloseAccount={() => commands.closeAccountMenu(false)}
           onLogout={commands.logout}
-          onSelectCategory={commands.selectCategory}
           onSelectMode={commands.selectMode}
           onEditDestination={commands.openDestinationSearch}
         />
@@ -113,7 +112,7 @@ export function MapPage() {
               installAvailable={dash.installAvailable}
               onOpen={commands.openPlace}
               onFocusLocation={commands.focusLocation}
-              onSelectStep={(step) => commands.selectStep(step, false)}
+              onSelectCategory={commands.selectCategory}
               onInstall={commands.install}
             />
           )}

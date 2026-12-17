@@ -34,8 +34,8 @@ export function MapControls(props: MapControlsProps) {
   const searching = view === 'search';
   const navigating = view === 'nav';
 
-  /* Phones push the buttons below the taller search/directions header. */
-  const fabTop = view === 'dir' ? 214 : view === 'place' ? 76 : 128;
+  /* Phones push the buttons below the search/directions header. */
+  const fabTop = view === 'dir' ? 186 : 76;
   const fabStyle: CSSProperties | undefined = wide ? undefined : { top: `${fabTop}px` };
   const layersStyle: CSSProperties | undefined = wide ? undefined : { top: `${innerHeight <= 720 ? fabTop + 58 : fabTop}px` };
 

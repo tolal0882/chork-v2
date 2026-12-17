@@ -18,6 +18,8 @@
 .avatar{width:40px;height:40px;border-radius:50%;background:var(--chip);border:1px solid var(--gedge);font:600 13px "Kantumruy Pro",var(--f-d);display:grid;place-items:center;flex:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;overscroll-behavior-x:contain}
 .chips::-webkit-scrollbar{display:none}
+.sheet-chips{padding:0;gap:8px;flex:none}
+.sheet-chips .chip{background:var(--chip);border:1px solid var(--gedge)}
 .chip{display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:999px;padding:10px 15px;min-height:44px;font-weight:600;font-size:13px;transition:padding .26s cubic-bezier(.22,1,.36,1),gap .26s cubic-bezier(.22,1,.36,1),background-color .2s,border-color .2s,color .2s}
 .chip svg.i{width:16px;height:16px;flex:none}
 .chip-lbl{display:inline-block;overflow:hidden;white-space:nowrap;transition:max-width .28s cubic-bezier(.22,1,.36,1),opacity .22s ease}

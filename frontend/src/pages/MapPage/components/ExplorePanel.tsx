@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../../components/Icon';
+import type { IconName } from '../../../components/icons';
 import { HOME, shelters, spots } from '../../../services/floodData';
 import { fetchFloodImpact, type RemoteFloodImpactZone } from '../../../services/apiClient';
 import { distanceMeters } from '../../../lib/geometry';
 import type { LatLng, Ref } from '../../../types';
 import { useView } from '../ViewContext';
-import { ForecastSegment } from './ForecastSegment';
 import { PlaceRow } from './PlaceRow';
+
+const CHIP_ICONS: IconName[] = ['shelter', 'fuel', 'market', 'drop'];
 
 interface ExplorePanelProps {
   category: number;
   installAvailable: boolean;
   onOpen: (ref: Ref) => void;
   onFocusLocation?: (latLng: LatLng) => void;
-  onSelectStep: (step: number) => void;
+  onSelectCategory: (index: number) => void;
   onInstall: () => void;
 }
 
@@ -26,8 +28,8 @@ const SEVERITY_COLOR: Record<string, string> = {
   Low: '#22C55E',
 };
 
-/** The Explore panel: rain summary, forecast selector, and category or default lists. */
-export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocation, onSelectStep, onInstall }: ExplorePanelProps) {
+/** The Explore panel: rain summary, category chips, and category or default lists. */
+export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocation, onSelectCategory, onInstall }: ExplorePanelProps) {
   const view = useView();
   const { copy, step, lang } = view;
   const [impactZones, setImpactZones] = useState<RemoteFloodImpactZone[] | null>(null);
@@ -109,7 +111,21 @@ export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocati
           <span className="sub">{copy.rainSub}</span>
         </span>
       </div>
-      <ForecastSegment onSelect={onSelectStep} />
+      <div className="chips sheet-chips" id="chips">
+        {copy.chips.map((label, index) => (
+          <button
+            key={label}
+            className="chip chip-expand"
+            aria-pressed={category === index}
+            aria-label={label}
+            title={label}
+            onClick={() => onSelectCategory(index)}
+          >
+            <Icon name={CHIP_ICONS[index]} />
+            <span className="chip-lbl">{label}</span>
+          </button>
+        ))}
+      </div>
       {list ? (
         <>
           <div className="sec">{copy.chips[category]}</div>

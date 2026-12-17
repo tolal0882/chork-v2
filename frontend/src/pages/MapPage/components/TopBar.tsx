@@ -4,7 +4,6 @@ import type { IconName } from '../../../components/icons';
 import type { AppState, Ref, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
 
-const CHIP_ICONS: IconName[] = ['shelter', 'fuel', 'market', 'drop'];
 const MODE_ICONS: IconName[] = ['moto', 'car', 'tuk', 'walk'];
 
 interface TopBarProps {
@@ -25,7 +24,6 @@ interface TopBarProps {
   onToggleAccount: () => void;
   onCloseAccount: () => void;
   onLogout: () => void;
-  onSelectCategory: (index: number) => void;
   onSelectMode: (mode: number) => void;
   onEditDestination: () => void;
 }
@@ -181,22 +179,6 @@ export function TopBar(props: TopBarProps) {
         <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
           {copy.logout}
         </button>
-      </div>
-
-      <div className="chips" id="chips" hidden={state.view !== 'explore'}>
-        {copy.chips.map((label, index) => (
-          <button
-            key={label}
-            className="chip glass chip-expand"
-            aria-pressed={state.cat === index}
-            aria-label={label}
-            title={label}
-            onClick={() => props.onSelectCategory(index)}
-          >
-            <Icon name={CHIP_ICONS[index]} />
-            <span className="chip-lbl">{label}</span>
-          </button>
-        ))}
       </div>
 
       <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={state.view !== 'dir'}>
