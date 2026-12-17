@@ -128,7 +128,11 @@ export function createMapController(env: MapEnv) {
     }
     radar.reset();
     ensureBuildings(map, baseTheme, lay.b3d);
-    radar.ensureLayer(map, T);
+    try {
+      radar.ensureLayer(map, T);
+    } catch {
+      /* ignore radar init errors */
+    }
     ensureFloodLayers(map);
     ensureTrafficLayer(map, T, lay.traffic);
     ensureRouteLayers(map);
