@@ -184,22 +184,19 @@ export function TopBar(props: TopBarProps) {
       </div>
 
       <div className="chips" id="chips" hidden={state.view !== 'explore'}>
-        {copy.chips.map((label, index) => {
-          const isFloodChip = index === 3;
-          return (
-            <button
-              key={label}
-              className={`chip glass${isFloodChip ? ' chip-expand' : ''}`}
-              aria-pressed={state.cat === index}
-              aria-label={label}
-              title={label}
-              onClick={() => props.onSelectCategory(index)}
-            >
-              <Icon name={CHIP_ICONS[index]} />
-              <span className="chip-lbl">{label}</span>
-            </button>
-          );
-        })}
+        {copy.chips.map((label, index) => (
+          <button
+            key={label}
+            className="chip glass chip-expand"
+            aria-pressed={state.cat === index}
+            aria-label={label}
+            title={label}
+            onClick={() => props.onSelectCategory(index)}
+          >
+            <Icon name={CHIP_ICONS[index]} />
+            <span className="chip-lbl">{label}</span>
+          </button>
+        ))}
       </div>
 
       <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={state.view !== 'dir'}>

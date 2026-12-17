@@ -113,9 +113,9 @@ export function useDashboard() {
             return;
           }
           if (stateRef.current.view === 'nav' || !latLng) return;
-          trackUserAction('map_click_route', { dest_lat: latLng[0], dest_lng: latLng[1] }, HOME);
+          trackUserAction('map_pin_drop', { lat: latLng[0], lng: latLng[1] }, HOME);
           const pinRef = setCustomPin(latLng);
-          commandsRef.current.openDirections(pinRef);
+          commandsRef.current.openPlace(pinRef);
         },
       },
     });
@@ -532,8 +532,10 @@ export function useDashboard() {
       const rec = resolveRecord(ref);
       trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
       dispatch({ type: 'openPlace', ref, wide: wideNow() });
-      sheet.setHeight(snap('place', 0));
-      afterCommit(() => map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1));
+      afterCommit(() => {
+        if (!wideNow()) sheet.setHeight(snap('place', 1));
+        map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1);
+      });
     },
 
     focusLocation(latLng: LatLng) {

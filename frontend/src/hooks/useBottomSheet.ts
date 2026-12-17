@@ -22,23 +22,58 @@ export function useBottomSheet({ appRef, wide, onToggleDrawer }: SheetOptions) {
 
   const appHeight = () => appRef.current?.clientHeight || innerHeight;
 
+  /** Never let the phone sheet overlap the top search bar / category chips, and never stretch past its real content (no blank space). */
+  const maxAllowedHeight = useCallback(
+    (includeContentCap: boolean): number => {
+      const total = appHeight();
+      const topEl = document.getElementById('top');
+      const topBottom = topEl ? topEl.getBoundingClientRect().bottom : 120;
+      const belowTop = Math.max(180, Math.floor(total - topBottom - 10));
+
+      if (!includeContentCap) return belowTop;
+
+      const sheetEl = document.getElementById('sheet');
+      const handleEl = document.getElementById('handle');
+      const paneEl = document.getElementById('pane');
+      if (sheetEl && handleEl && paneEl && sheetEl.dataset.compact !== 'true') {
+        const contentH = Math.ceil(handleEl.offsetHeight + paneEl.scrollHeight + 4);
+        if (contentH > 120) return Math.min(belowTop, contentH);
+      }
+      return belowTop;
+    },
+    [appRef],
+  );
+
   const snapPoints = useCallback(
     (view: View): number[] => {
       const height = appRef.current?.clientHeight ?? 0;
       const short = height < 520 && !wide;
-      if (view === 'explore') return short ? [88, 110, Math.round(height * 0.82)] : [104, height * 0.46, height * 0.88];
-      return view === 'dir' ? [height * 0.38, height * 0.72] : [height * 0.44, height * 0.8];
+      const cap = maxAllowedHeight(true);
+      if (view === 'explore') {
+        const low = short ? 88 : 104;
+        const mid = Math.min(cap, short ? 110 : Math.round(height * 0.44));
+        const high = Math.max(mid, cap);
+        return [low, mid, high];
+      }
+      if (view === 'dir') {
+        const low = Math.min(cap, Math.round(height * 0.36));
+        return [low, Math.max(low, cap)];
+      }
+      // Pin / Place drawer: cap cleanly right where the content ends (zero blank space)
+      const low = Math.min(cap, Math.round(height * 0.36));
+      return [low, Math.max(low, cap)];
     },
-    [appRef, wide],
+    [appRef, wide, maxAllowedHeight],
   );
 
   const setHeight = useCallback(
     (requested: number) => {
-      const px = Math.max(88, Math.min(appHeight() * 0.9, requested));
+      const cap = maxAllowedHeight(true);
+      const px = Math.max(88, Math.min(cap, requested));
       heightRef.current = px;
       setSheetPx(px);
     },
-    [appRef],
+    [maxAllowedHeight],
   );
 
   const height = appHeight();

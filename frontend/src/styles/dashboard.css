@@ -97,7 +97,7 @@
 .act svg.i{width:17px;height:17px}
 .status{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
 .status i{width:8px;height:8px;border-radius:50%;background:currentColor}
-.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;height:84px}
+.bars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:end;height:84px}
 .bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
 .bar span{width:100%;border-radius:8px 8px 4px 4px;min-height:4px}
 .bar b{color:var(--ink);font-size:12px}
