@@ -542,7 +542,7 @@ export function useDashboard() {
   };
 
   const ensureLiveOrigin = (): Promise<LatLng> => {
-    if (hasLiveGpsRef.current || !('geolocation' in navigator)) {
+    if (hasLiveGpsRef.current || gpsStatusRef.current === 'denied' || !('geolocation' in navigator)) {
       return Promise.resolve([HOME[0], HOME[1]]);
     }
     return new Promise<LatLng>((resolve) => {
@@ -552,7 +552,7 @@ export function useDashboard() {
         settled = true;
         resolve(pt);
       };
-      const timer = window.setTimeout(() => done([HOME[0], HOME[1]]), 4500);
+      const timer = window.setTimeout(() => done([HOME[0], HOME[1]]), 2500);
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           window.clearTimeout(timer);

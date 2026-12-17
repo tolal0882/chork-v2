@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -137,6 +137,7 @@ pub struct AppState {
     pub pp_data: Arc<PhnomPenhData>,
     pub nodes: Arc<Vec<[f64; 3]>>,
     pub adj: Arc<Vec<Vec<(usize, usize)>>>,
+    pub main_component: Arc<Vec<bool>>,
     pub edges: Arc<Vec<RoadEdge>>,
     pub users: Arc<RwLock<HashMap<String, UserAccount>>>,
     pub rain_cache: Arc<RwLock<Option<CachedRain>>>,
@@ -177,13 +178,64 @@ impl AppState {
             serde_json::from_str(include_str!("../models/phnom_penh_graph.json"))
                 .expect("valid phnom_penh_graph.json");
 
-        let mut adj = vec![Vec::new(); graph.nodes.len()];
+        let n_nodes = graph.nodes.len();
+        let mut adj = vec![Vec::new(); n_nodes];
+        let mut rev_adj = vec![Vec::new(); n_nodes];
         for (idx, e) in graph.edges.iter().enumerate() {
             adj[e.u].push((e.v, idx));
+            rev_adj[e.v].push((e.u, idx));
             if !e.oneway {
                 adj[e.v].push((e.u, idx));
+                rev_adj[e.u].push((e.v, idx));
             }
         }
+
+        // Compute the drivable strongly connected component anchored at central Phnom Penh
+        // so A* never snaps origin/destination onto a disconnected road fragment or one-way trap.
+        let is_drivable = |hw: &str| !matches!(hw, "footway" | "pedestrian" | "path");
+        let mut seed = 0usize;
+        let mut best_d2 = f64::INFINITY;
+        for (i, n) in graph.nodes.iter().enumerate() {
+            if adj[i].len() < 2 {
+                continue;
+            }
+            if !adj[i].iter().any(|&(_, eidx)| is_drivable(&graph.edges[eidx].hw)) {
+                continue;
+            }
+            let d2 = (n[0] - 11.5564).powi(2) + (n[1] - 104.9282).powi(2);
+            if d2 < best_d2 {
+                best_d2 = d2;
+                seed = i;
+            }
+        }
+        let mut fwd = vec![false; n_nodes];
+        let mut q = VecDeque::new();
+        if n_nodes > 0 {
+            fwd[seed] = true;
+            q.push_back(seed);
+            while let Some(u) = q.pop_front() {
+                for &(v, eidx) in &adj[u] {
+                    if !fwd[v] && is_drivable(&graph.edges[eidx].hw) {
+                        fwd[v] = true;
+                        q.push_back(v);
+                    }
+                }
+            }
+        }
+        let mut rev = vec![false; n_nodes];
+        if n_nodes > 0 {
+            rev[seed] = true;
+            q.push_back(seed);
+            while let Some(u) = q.pop_front() {
+                for &(v, eidx) in &rev_adj[u] {
+                    if !rev[v] && is_drivable(&graph.edges[eidx].hw) {
+                        rev[v] = true;
+                        q.push_back(v);
+                    }
+                }
+            }
+        }
+        let main_component: Vec<bool> = (0..n_nodes).map(|i| fwd[i] && rev[i]).collect();
 
         let mut users = HashMap::new();
         users.insert(
@@ -284,6 +336,7 @@ impl AppState {
             pp_data: Arc::new(pp_data),
             nodes: Arc::new(graph.nodes),
             adj: Arc::new(adj),
+            main_component: Arc::new(main_component),
             edges: Arc::new(graph.edges),
             users: Arc::new(RwLock::new(users)),
             rain_cache: Arc::new(RwLock::new(None)),

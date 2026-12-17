@@ -175,7 +175,7 @@ fn nearest_accessible_node(state: &AppState, lat: f64, lng: f64, vehicle: &str) 
     let mut best_idx = 0;
     let mut best_d2 = f64::INFINITY;
     for (i, n) in state.nodes.iter().enumerate() {
-        if state.adj[i].len() < 2 {
+        if !state.main_component[i] || state.adj[i].len() < 2 {
             continue;
         }
         let ok = state.adj[i].iter().any(|&(_, eidx)| {
