@@ -17,10 +17,13 @@ interface RouteServiceOptions {
  * A backend can later replace the bundled `routes` with live results.
  */
 export function createRouteService({ home, floodSpots, resolve }: RouteServiceOptions) {
-  const hits = (path: LatLng[]) =>
-    floodSpots
-      .map((_, index) => index)
-      .filter((index) => distanceToPathMeters(floodSpots[index].p, path) < FLOOD_HIT_RADIUS_M);
+  const hits = (path: LatLng[]): number[] => {
+    const matched: number[] = [];
+    for (let i = 0; i < floodSpots.length; i++) {
+      if (distanceToPathMeters(floodSpots[i].p, path) < FLOOD_HIT_RADIUS_M) matched.push(i);
+    }
+    return matched;
+  };
 
   function buildRoute(reference: Ref): RouteModel {
     const target = resolve(reference).p;
@@ -71,7 +74,12 @@ export function createRouteService({ home, floodSpots, resolve }: RouteServiceOp
     if (kind === 'fast' && typeof route.waterF === 'number') return route.waterF;
     if (kind === 'alt' && typeof route.waterA === 'number') return route.waterA;
     const spotIndexes = kind === 'fast' ? route.hitF : kind === 'alt' ? route.hitA : route.hitD;
-    return spotIndexes.length ? Math.max(...spotIndexes.map((i) => floodSpots[i].d[step] ?? 0)) : 0;
+    let max = 0;
+    for (let i = 0; i < spotIndexes.length; i++) {
+      const depth = floodSpots[spotIndexes[i]]?.d[step] ?? 0;
+      if (depth > max) max = depth;
+    }
+    return max;
   }
 
   return { buildRoute, eta, maxWater };

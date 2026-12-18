@@ -86,6 +86,29 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
   let userZoomUntil = 0;
   let multiTouchActive = false;
 
+  // Cached per-GPS-fix route projection & heading to skip path scans when stationary.
+  let cachedPath: PathData | null = null;
+  let cachedRawLat = NaN;
+  let cachedRawLng = NaN;
+  let cachedProj = { progress: 0, lat: 0, lng: 0, distM: Infinity };
+  let cachedRoadBear = 0;
+  let cachedDistToDest = Infinity;
+
+  // Cached DOM references & last applied values to avoid redundant DOM / MapLibre writes.
+  let cachedArrowMarker: Marker | null = null;
+  let cachedArrowEl: HTMLElement | null = null;
+  let lastMarkerLat = NaN;
+  let lastMarkerLng = NaN;
+  let lastArrowTransform = '';
+
+  // Previous tick inputs for stationary convergence detection.
+  let prevGpsDeg: number | null = null;
+  let prevCompassDeg: number | null = null;
+  let prevSpeedMps = NaN;
+  let prevFollow: boolean | null = null;
+  let prevMapBearing = NaN;
+  let prevGpsFresh: boolean | null = null;
+
   function dampAngle(
     current: number | null,
     target: number,
@@ -119,12 +142,15 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     return (bearing + 360) % 360;
   }
 
-  function setRiderPosition(position: Position, worldBearing: number): void {
+  function setRiderPosition(position: Position, worldBearing: number, mapBearing: number): void {
     rider.latLng = [position.lat, position.lng];
-    if (!rider.marker) return;
-    rider.marker.setLngLat([position.lng, position.lat]);
-    const map = getMap();
-    const mapBearing = map ? map.getBearing() : 0;
+    const marker = rider.marker;
+    if (!marker) return;
+    if (position.lat !== lastMarkerLat || position.lng !== lastMarkerLng) {
+      marker.setLngLat([position.lng, position.lat]);
+      lastMarkerLat = position.lat;
+      lastMarkerLng = position.lng;
+    }
     const targetScreen = ((worldBearing - mapBearing) % 360 + 360) % 360;
     if (arrowDeg === null) {
       arrowDeg = targetScreen;
@@ -132,21 +158,42 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
       const shortest = ((((targetScreen - arrowDeg) % 360) + 540) % 360) - 180;
       arrowDeg += shortest;
     }
-    const arrow = rider.marker.getElement()?.querySelector<HTMLElement>('.me-arrow-wrap');
-    if (arrow) arrow.style.transform = `rotate(${arrowDeg.toFixed(2)}deg)`;
+    if (marker !== cachedArrowMarker || !cachedArrowEl?.isConnected) {
+      cachedArrowMarker = marker;
+      cachedArrowEl = marker.getElement()?.querySelector<HTMLElement>('.me-arrow-wrap') ?? null;
+      lastArrowTransform = '';
+    }
+    if (cachedArrowEl) {
+      const nextTransform = `rotate(${arrowDeg.toFixed(2)}deg)`;
+      if (nextTransform !== lastArrowTransform) {
+        cachedArrowEl.style.transform = nextTransform;
+        lastArrowTransform = nextTransform;
+      }
+    }
   }
 
-  function tick(timestamp: number): void {
+  function tick(timestamp: number): boolean {
     const delta = Math.min(0.05, (timestamp - lastFrame) / 1000 || 0.016);
     lastFrame = timestamp;
     const state = getState();
     const nav = getNav();
     const map = getMap();
-    if (state.view !== 'nav' || !nav.path || !map) return;
+    if (state.view !== 'nav' || !nav.path || !map) return false;
 
     const rawLat = HOME[0];
     const rawLng = HOME[1];
-    const proj = projectPointOnPath(nav.path, [rawLat, rawLng]);
+    const posChanged = nav.path !== cachedPath || rawLat !== cachedRawLat || rawLng !== cachedRawLng;
+    if (posChanged) {
+      cachedPath = nav.path;
+      cachedRawLat = rawLat;
+      cachedRawLng = rawLng;
+      cachedProj = projectPointOnPath(nav.path, [rawLat, rawLng]);
+      cachedRoadBear = headingAhead(cachedProj.progress);
+      const destPt = nav.path.pts[nav.path.pts.length - 1];
+      cachedDistToDest = destPt ? distanceMeters([rawLat, rawLng], [destPt.lat, destPt.lng]) : Infinity;
+    }
+
+    const proj = cachedProj;
     if (!nav.arrived) nav.progress = proj.progress;
 
     // Map-match rider position softly onto the road when within 28m of the active route
@@ -162,7 +209,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
       smoothLng += (targetLng - smoothLng) * alpha;
     }
 
-    const roadBear = headingAhead(proj.progress);
+    const roadBear = cachedRoadBear;
     const gpsFresh = LIVE_HEADING.gpsDeg !== null && timestamp - LIVE_HEADING.gpsUpdatedAt < 5500;
     const moving = LIVE_HEADING.speedMps >= 1.5 || gpsFresh;
 
@@ -195,15 +242,18 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     cameraHeading = dampAngle(cameraHeading, targetCameraBear, delta, 2.0, 3.2, 65);
     arrowHeading = dampAngle(arrowHeading, targetArrowBear, delta, 2.0, 4.0, 90);
 
+    const mapBearing = map.getBearing();
     const position: Position = { lat: smoothLat, lng: smoothLng, bear: arrowHeading };
-    setRiderPosition(position, arrowHeading);
+    setRiderPosition(position, arrowHeading, mapBearing);
 
     const zooming = multiTouchActive || timestamp < userZoomUntil || map.isZooming();
+    let movedCamera = false;
     if (zooming) {
       navZoom = map.getZoom();
     } else if (state.follow && !following) {
       following = true;
       cameraLockUntil = timestamp + RECENTER_CAMERA_MS;
+      movedCamera = true;
       map.easeTo({
         center: [position.lng, position.lat],
         zoom: navZoom,
@@ -217,7 +267,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
       navZoom = map.getZoom();
     } else if (timestamp >= cameraLockUntil) {
       const curCenter = map.getCenter();
-      const bearingDiff = Math.abs((((cameraHeading - map.getBearing()) + 540) % 360) - 180);
+      const bearingDiff = Math.abs((((cameraHeading - mapBearing) + 540) % 360) - 180);
       const needsMove =
         Math.abs(curCenter.lat - position.lat) > 2e-6 ||
         Math.abs(curCenter.lng - position.lng) > 2e-6 ||
@@ -225,6 +275,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
         Math.abs(map.getPitch() - 60) > 0.6 ||
         Math.abs(map.getZoom() - navZoom) > 0.02;
       if (needsMove) {
+        movedCamera = true;
         map.jumpTo({
           center: [position.lng, position.lat],
           zoom: navZoom,
@@ -239,13 +290,37 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
       lastReport = timestamp;
     }
 
-    const destPt = nav.path.pts[nav.path.pts.length - 1];
-    const distToDest = destPt ? distanceMeters([rawLat, rawLng], [destPt.lat, destPt.lng]) : Infinity;
-    if (distToDest <= ARRIVAL_RADIUS_METERS && !nav.arrived) {
+    if (cachedDistToDest <= ARRIVAL_RADIUS_METERS && !nav.arrived) {
       nav.progress = 1;
       nav.arrived = true;
       onProgress();
     }
+
+    const inputsChanged =
+      posChanged ||
+      LIVE_HEADING.gpsDeg !== prevGpsDeg ||
+      LIVE_HEADING.compassDeg !== prevCompassDeg ||
+      LIVE_HEADING.speedMps !== prevSpeedMps ||
+      state.follow !== prevFollow ||
+      mapBearing !== prevMapBearing ||
+      gpsFresh !== prevGpsFresh;
+
+    prevGpsDeg = LIVE_HEADING.gpsDeg;
+    prevCompassDeg = LIVE_HEADING.compassDeg;
+    prevSpeedMps = LIVE_HEADING.speedMps;
+    prevFollow = state.follow;
+    prevMapBearing = mapBearing;
+    prevGpsFresh = gpsFresh;
+
+    const camTurn = Math.abs((((targetCameraBear - cameraHeading) + 540) % 360) - 180);
+    const arrowTurn = Math.abs((((targetArrowBear - arrowHeading) + 540) % 360) - 180);
+    const converging =
+      Math.abs(targetLat - smoothLat) > 1e-6 ||
+      Math.abs(targetLng - smoothLng) > 1e-6 ||
+      camTurn > 2.0 ||
+      arrowTurn > 2.0;
+
+    return inputsChanged || converging || zooming || movedCamera || timestamp < cameraLockUntil;
   }
 
   /** 3D rider view centered on the user's real live GPS location. */
@@ -255,6 +330,14 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     if (!map || !nav.path) return;
     smoothLat = HOME[0];
     smoothLng = HOME[1];
+    cachedPath = null;
+    cachedRawLat = NaN;
+    cachedRawLng = NaN;
+    lastMarkerLat = NaN;
+    lastMarkerLng = NaN;
+    lastArrowTransform = '';
+    cachedArrowMarker = null;
+    cachedArrowEl = null;
     const proj = projectPointOnPath(nav.path, HOME);
     nav.progress = proj.progress;
     nav.arrived = false;
@@ -269,7 +352,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     following = true;
     cameraLockUntil = performance.now() + INITIAL_CAMERA_MS;
     const start: Position = { lat: HOME[0], lng: HOME[1], bear: initialBear };
-    setRiderPosition(start, initialBear);
+    setRiderPosition(start, initialBear, map.getBearing());
     map.easeTo({
       center: [start.lng, start.lat],
       zoom: navZoom,

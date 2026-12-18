@@ -1,926 +1,1931 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import type { ThemeName } from '../../../lib/map/constants';
 
-interface Waypoint {
+const TAU = Math.PI * 2;
+const STORY_PERIOD_MS = 16_000;
+const EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0;
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+interface ContourHill {
   x: number;
   y: number;
-  angle: number;
-  scale: number;
+  rx: number;
+  ry: number;
+  rot: number;
+  rings: number;
+  wobble: number;
+  phase: number;
 }
 
-// Persistent module-level epoch so the animation NEVER resets across screen or card switches.
-const TOUR_EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0;
+interface FloodBasin {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  rot: number;
+  phase: number;
+  primary?: boolean;
+  maxCm?: number;
+}
 
-/**
- * 26-second cinematic story cycle (Tablet & Laptop >= 768px only):
- *  0.00 - 0.22 (0-5.7s)  : Act 1 — Wide rotating Phnom Penh map overview
- *  0.22 - 0.30 (5.7-7.8s): Smooth zoom-in into the flooded street scene
- *  0.30 - 0.72 (7.8-18.7s): Act 2 — Large street-level scene with riders pushing moto + dialogue bubbles + Chrok dry route
- *  0.72 - 0.80 (18.7-20.8s): Smooth zoom-out back to full map
- *  0.80 - 1.00 (20.8-26s): Act 3 — Back to full rotating Phnom Penh map (seamless loop)
- */
-const STORY_CYCLE_MS = 26_000;
+interface LotusCluster {
+  x: number;
+  y: number;
+  pads: { dx: number; dy: number; r: number; angle: number; hasBloom?: boolean }[];
+  phase: number;
+}
 
-const STORY_CAPTIONS = [
+interface ChartPalette {
+  bgTop: string;
+  bgMid: string;
+  bgBot: string;
+  atmInner: string;
+  atmMid: string;
+  atmOuter: string;
+  grid: string;
+  parkFill: string;
+  blockFill: string;
+  blockShadow: string;
+  blockTopEdge: string;
+  contourMinor: string;
+  contourMajor: string;
+  riverFill: string;
+  riverStroke: string;
+  bathymetry: string;
+  riverFlow: string;
+  riverRipple: string;
+  islandFill: string;
+  radarBase: string;
+  stormCloud: string;
+  minorStreet: string;
+  majorRoad: string;
+  majorRoadCasing?: string;
+  roundaboutFill: string;
+  roundaboutStroke: string;
+  floodCore: string;
+  floodMid: string;
+  floodEdge: string;
+  floodDash: string;
+  floodRipple: string;
+  blockedCore: string;
+  blockedGlow: string;
+  blockedBadgeBg: string;
+  routeGlow: string;
+  routeCore: string;
+  routeDash: string;
+  cometRgb: string;
+  arrivalRing: string;
+  pinBg: string;
+  pinRing: string;
+  pinFill: string;
+  beaconCore: string;
+  rain: string;
+  labelRiver: string;
+  labelPlace: string;
+  labelHalo: string;
+  microLabel: string;
+  floodMicro: string;
+  landmarkStroke: string;
+  landmarkFill: string;
+  templeGlow: string;
+  boatHull: string;
+  boatGlow: string;
+  boatWake: string;
+  lilyPad: string;
+  lotusPetal: string;
+  lotusCenter: string;
+  shelterBg: string;
+  shelterStroke: string;
+  headlight: string;
+  lampCore: string;
+  lampHalo: string;
+  mistRgb: string;
+  lightning: string;
+}
+
+const CHART_PALETTES: Record<ThemeName, ChartPalette> = {
+  dark: {
+    bgTop: '#07111e',
+    bgMid: '#0a182b',
+    bgBot: '#0c1c31',
+    atmInner: 'rgba(30, 74, 130, 0.22)',
+    atmMid: 'rgba(13, 35, 64, 0.08)',
+    atmOuter: 'rgba(7, 17, 30, 0)',
+    grid: 'rgba(114, 165, 224, 0.045)',
+    parkFill: 'rgba(52, 211, 153, 0.065)',
+    blockFill: 'rgba(148, 184, 226, 0.05)',
+    blockShadow: 'rgba(3, 8, 18, 0.45)',
+    blockTopEdge: 'rgba(148, 184, 226, 0.08)',
+    contourMinor: 'rgba(126, 178, 236, 0.08)',
+    contourMajor: 'rgba(126, 178, 236, 0.16)',
+    riverFill: '#0f2847',
+    riverStroke: '#214b7a',
+    bathymetry: 'rgba(56, 189, 248, 0.14)',
+    riverFlow: 'rgba(96, 165, 250, 0.18)',
+    riverRipple: 'rgba(147, 197, 253, ',
+    islandFill: '#0a182b',
+    radarBase: 'rgba(59, 130, 246, ',
+    stormCloud: 'rgba(56, 189, 248, ',
+    minorStreet: 'rgba(148, 184, 226, 0.07)',
+    majorRoad: 'rgba(168, 202, 240, 0.18)',
+    roundaboutFill: '#0a182b',
+    roundaboutStroke: 'rgba(168, 202, 240, 0.26)',
+    floodCore: 'rgba(245, 158, 11, 0.25)',
+    floodMid: 'rgba(245, 158, 11, 0.11)',
+    floodEdge: 'rgba(245, 158, 11, 0)',
+    floodDash: 'rgba(251, 191, 36, 0.44)',
+    floodRipple: 'rgba(251, 191, 36, ',
+    blockedCore: '#f97316',
+    blockedGlow: 'rgba(249, 115, 22, 0.30)',
+    blockedBadgeBg: '#1c120d',
+    routeGlow: 'rgba(47, 125, 255, 0.36)',
+    routeCore: '#2f7dff',
+    routeDash: 'rgba(191, 219, 254, 0.62)',
+    cometRgb: '147, 197, 253',
+    arrivalRing: '52, 211, 153',
+    pinBg: '#07111e',
+    pinRing: '#60a5fa',
+    pinFill: '#2f7dff',
+    beaconCore: '#ffffff',
+    rain: 'rgba(147, 197, 253, 0.14)',
+    labelRiver: 'rgba(147, 197, 253, 0.48)',
+    labelPlace: 'rgba(148, 184, 226, 0.58)',
+    labelHalo: 'rgba(7, 17, 30, 0.75)',
+    microLabel: 'rgba(126, 178, 236, 0.44)',
+    floodMicro: 'rgba(251, 191, 36, 0.68)',
+    landmarkStroke: 'rgba(251, 191, 36, 0.74)',
+    landmarkFill: 'rgba(251, 191, 36, 0.18)',
+    templeGlow: 'rgba(251, 191, 36, ',
+    boatHull: '#e2e8f0',
+    boatGlow: 'rgba(251, 191, 36, ',
+    boatWake: 'rgba(147, 197, 253, 0.28)',
+    lilyPad: 'rgba(52, 211, 153, 0.28)',
+    lotusPetal: 'rgba(244, 114, 182, 0.76)',
+    lotusCenter: '#fbbf24',
+    shelterBg: 'rgba(15, 40, 71, 0.88)',
+    shelterStroke: 'rgba(52, 211, 153, 0.75)',
+    headlight: 'rgba(253, 230, 138, 0.34)',
+    lampCore: 'rgba(253, 224, 71, 0.85)',
+    lampHalo: 'rgba(251, 191, 36, 0.24)',
+    mistRgb: '147, 197, 253',
+    lightning: '186, 220, 255',
+  },
+  light: {
+    bgTop: '#eef3f8',
+    bgMid: '#e8eff7',
+    bgBot: '#e2ebf5',
+    atmInner: 'rgba(147, 197, 253, 0.26)',
+    atmMid: 'rgba(186, 218, 248, 0.12)',
+    atmOuter: 'rgba(238, 243, 248, 0)',
+    grid: 'rgba(71, 108, 150, 0.055)',
+    parkFill: 'rgba(187, 226, 208, 0.48)',
+    blockFill: 'rgba(218, 227, 238, 0.55)',
+    blockShadow: 'rgba(148, 173, 202, 0.32)',
+    blockTopEdge: 'rgba(255, 255, 255, 0.72)',
+    contourMinor: 'rgba(71, 108, 150, 0.12)',
+    contourMajor: 'rgba(71, 108, 150, 0.20)',
+    riverFill: '#9ccde0',
+    riverStroke: '#6ea8be',
+    bathymetry: 'rgba(34, 97, 117, 0.20)',
+    riverFlow: 'rgba(255, 255, 255, 0.46)',
+    riverRipple: 'rgba(255, 255, 255, ',
+    islandFill: '#e8eff7',
+    radarBase: 'rgba(0, 99, 252, ',
+    stormCloud: 'rgba(37, 99, 235, ',
+    minorStreet: 'rgba(148, 173, 202, 0.44)',
+    majorRoad: '#ffffff',
+    majorRoadCasing: 'rgba(148, 173, 202, 0.50)',
+    roundaboutFill: '#d7e9e2',
+    roundaboutStroke: '#aec1da',
+    floodCore: 'rgba(217, 119, 6, 0.22)',
+    floodMid: 'rgba(217, 119, 6, 0.09)',
+    floodEdge: 'rgba(217, 119, 6, 0)',
+    floodDash: 'rgba(217, 119, 6, 0.50)',
+    floodRipple: 'rgba(217, 119, 6, ',
+    blockedCore: '#ea580c',
+    blockedGlow: 'rgba(234, 88, 12, 0.22)',
+    blockedBadgeBg: '#ffffff',
+    routeGlow: 'rgba(0, 99, 252, 0.24)',
+    routeCore: '#0063fc',
+    routeDash: 'rgba(255, 255, 255, 0.68)',
+    cometRgb: '96, 165, 250',
+    arrivalRing: '16, 185, 129',
+    pinBg: '#ffffff',
+    pinRing: '#0063fc',
+    pinFill: '#0063fc',
+    beaconCore: '#ffffff',
+    rain: 'rgba(59, 110, 168, 0.13)',
+    labelRiver: 'rgba(34, 97, 117, 0.72)',
+    labelPlace: 'rgba(38, 58, 86, 0.66)',
+    labelHalo: 'rgba(246, 248, 251, 0.88)',
+    microLabel: 'rgba(71, 108, 150, 0.50)',
+    floodMicro: 'rgba(180, 83, 9, 0.74)',
+    landmarkStroke: 'rgba(180, 83, 9, 0.72)',
+    landmarkFill: 'rgba(217, 119, 6, 0.16)',
+    templeGlow: 'rgba(217, 119, 6, ',
+    boatHull: '#1e3a5f',
+    boatGlow: 'rgba(217, 119, 6, ',
+    boatWake: 'rgba(255, 255, 255, 0.60)',
+    lilyPad: 'rgba(22, 163, 74, 0.32)',
+    lotusPetal: 'rgba(236, 72, 153, 0.72)',
+    lotusCenter: '#d97706',
+    shelterBg: 'rgba(255, 255, 255, 0.90)',
+    shelterStroke: 'rgba(22, 163, 74, 0.78)',
+    headlight: 'rgba(245, 158, 11, 0.26)',
+    lampCore: 'rgba(217, 119, 6, 0.55)',
+    lampHalo: 'rgba(217, 119, 6, 0)',
+    mistRgb: '255, 255, 255',
+    lightning: '255, 255, 255',
+  },
+};
+
+const HILLS: ContourHill[] = [
+  { x: 75, y: -185, rx: 95, ry: 72, rot: -0.2, rings: 6, wobble: 0.08, phase: 0.4 },
+  { x: -240, y: -175, rx: 140, ry: 105, rot: 0.18, rings: 7, wobble: 0.07, phase: 1.7 },
+  { x: 375, y: -230, rx: 115, ry: 170, rot: -0.14, rings: 6, wobble: 0.06, phase: 2.5 },
+  { x: 45, y: 215, rx: 130, ry: 95, rot: 0.12, rings: 6, wobble: 0.07, phase: 3.9 },
+  { x: -340, y: -290, rx: 120, ry: 90, rot: -0.25, rings: 5, wobble: 0.08, phase: 5.1 },
+];
+
+const DESKTOP_PARKS: [number, number, number, number, number][] = [
+  [75, -185, 54, 42, -0.15],
+  [144, -22, 44, 58, 0.06],
+  [85, 168, 46, 36, 0.1],
+  [365, -225, 52, 95, -0.14],
+];
+
+const MOBILE_PARKS: [number, number, number, number, number][] = [
+  [-8, -68, 34, 22, -0.08],
+  [160, -14, 26, 32, 0.08],
+];
+
+const DESKTOP_FLOOD_BASINS: FloodBasin[] = [
+  { x: -135, y: -62, rx: 62, ry: 44, rot: -0.18, phase: 0.0, primary: true, maxCm: 24 },
+  { x: -175, y: 92, rx: 72, ry: 50, rot: 0.22, phase: 2.1, maxCm: 18 },
+  { x: 185, y: -95, rx: 46, ry: 68, rot: 0.08, phase: 4.2 },
+];
+
+const MOBILE_FLOOD_BASINS: FloodBasin[] = [
+  { x: -62, y: 32, rx: 44, ry: 30, rot: -0.12, phase: 0.3, primary: true },
+  { x: 56, y: 40, rx: 40, ry: 28, rot: 0.16, phase: 2.4 },
+];
+
+const ELEVATION_CALLOUTS: { x: number; y: number; text: string }[] = [
+  { x: -295, y: -232, text: '16m' },
+  { x: 25, y: -222, text: '19m' },
+  { x: -12, y: 262, text: '12m' },
+];
+
+// District-aware Phnom Penh street geometry
+const DISTRICT_STREETS: [number, number, number, number][] = (() => {
+  const lines: [number, number, number, number][] = [];
+  // 1. Daun Penh historic core (parallel to Monivong/Norodom, riverfront N-S segments subtly angled toward Sisowath)
+  for (let x = -160; x <= 190; x += 52) {
+    const riverSkew = x > 100 ? (x - 100) * 0.14 : 0;
+    lines.push([x, -260, x + riverSkew, 155]);
+  }
+  for (let y = -240; y <= 130; y += 48) {
+    lines.push([-165, y, 200 + Math.max(0, y * 0.06), y - 2]);
+  }
+  // 2. Toul Kork (NW) slightly angled avenues
+  for (let x = -470; x <= -195; x += 62) {
+    lines.push([x, -390, x - 32, -55]);
+  }
+  for (let y = -370; y <= -75; y += 56) {
+    lines.push([-480, y, -180, y + 18]);
+  }
+  // 3. BKK1 / Chamkar Mon (S) tighter residential grid
+  for (let x = -180; x <= 195; x += 42) {
+    lines.push([x, 168, x + 6, 405]);
+  }
+  for (let y = 195; y <= 395; y += 38) {
+    lines.push([-195, y, 208, y]);
+  }
+  // 4. Chroy Changvar peninsula following river curve
+  for (let x = 350; x <= 515; x += 52) {
+    lines.push([x - 12, -410, x + 16, -155]);
+  }
+  for (let y = -380; y <= -175; y += 52) {
+    lines.push([338, y, 528, y - 14]);
+  }
+  return lines;
+})();
+
+const CITY_BLOCKS: { x: number; y: number; w: number; h: number }[] = (() => {
+  const blocks: { x: number; y: number; w: number; h: number }[] = [];
+  const rand = (seed: number) => {
+    const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  };
+  const skip = (gx: number, gy: number) =>
+    gx > 152 ||
+    Math.hypot(gx - 75, gy + 185) < 70 ||
+    Math.hypot(gx - 148, gy + 22) < 75 ||
+    Math.hypot(gx - 85, gy - 168) < 65 ||
+    Math.hypot(gx + 135, gy + 62) < 58 ||
+    Math.hypot(gx + 175, gy - 92) < 66;
+
+  // Daun Penh + BKK1 blocks
+  for (let gx = -160; gx <= 145; gx += 52) {
+    for (let gy = -240; gy <= 355; gy += 48) {
+      if (skip(gx, gy)) continue;
+      for (let k = 0; k < 2; k++) {
+        const seed = gx * 29 + gy * 17 + k * 13;
+        blocks.push({
+          x: gx + 6 + rand(seed) * 16,
+          y: gy + 6 + rand(seed + 1) * 15,
+          w: 10 + rand(seed + 2) * 15,
+          h: 9 + rand(seed + 3) * 13,
+        });
+      }
+    }
+  }
+  // Toul Kork blocks
+  for (let gx = -440; gx <= -220; gx += 62) {
+    for (let gy = -360; gy <= -100; gy += 56) {
+      if (skip(gx, gy)) continue;
+      const seed = gx * 31 + gy * 19;
+      blocks.push({
+        x: gx + 8 + rand(seed) * 18,
+        y: gy + 8 + rand(seed + 1) * 18,
+        w: 14 + rand(seed + 2) * 18,
+        h: 11 + rand(seed + 3) * 14,
+      });
+    }
+  }
+  return blocks;
+})();
+
+const MAJOR_ROADS: [number, number][][] = [
+  [[-560, -185], [-260, -180], [-95, -182], [75, -185], [220, -195]],
+  [[10, -480], [8, -185], [4, 25], [2, 220], [16, 480]],
+  [[72, -480], [75, -185], [88, 12], [85, 168], [82, 340], [98, 480]],
+  [[165, -460], [198, -220], [214, -10], [222, 165], [206, 460]],
+  [[-520, 160], [-210, 166], [4, 168], [85, 168], [222, 165]],
+  [[-480, -64], [-220, -62], [-135, -62], [6, -60], [208, -58]],
+  [[75, -185], [195, -245], [345, -275], [475, -440]],
+  [[222, 145], [305, 152], [358, 162]],
+];
+
+const BRIDGE_LAMPS: [number, number][] = (() => {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 11; i++) {
+    const t = i / 11;
+    pts.push([180 + t * 38, -290 + t * 440]);
+  }
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    pts.push([142 + t * 145, -218 - t * 42]);
+  }
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    pts.push([236 + t * 84, 146 + t * 10]);
+  }
+  return pts;
+})();
+
+// Direct flooded shortcut (shown flooding & dimming during Beat 2)
+const DESKTOP_BLOCKED_ROUTE: [number, number][] = [
+  [-265, -245],
+  [-210, -155],
+  [-135, -62],
+  [-155, 45],
+  [-175, 92],
+  [-78, 168],
+  [38, 226],
+];
+
+const MOBILE_BLOCKED_ROUTE: [number, number][] = [
+  [-168, 18],
+  [-115, 24],
+  [-62, 32],
+  [0, 38],
+  [56, 40],
+  [102, 30],
+  [132, 18],
+];
+
+// Curves cleanly around Wat Phnom ([75, -185]), west of Royal Palace ([148, -22]), and around Independence Monument ([85, 168])
+const DESKTOP_DRY_ROUTE: [number, number][] = [
+  [-265, -245],
+  [-255, -180],
+  [-95, -182],
+  [36, -182],
+  [52, -158],
+  [76, -144],
+  [86, -55],
+  [86, 85],
+  [60, 146],
+  [56, 178],
+  [38, 226],
+];
+
+// Portrait mobile dry route: curves underneath Wat Phnom ([-8, -68]) and above the amber flood basins
+const MOBILE_DRY_ROUTE: [number, number][] = [
+  [-168, 18],
+  [-112, -16],
+  [-38, -32],
+  [36, -28],
+  [94, -4],
+  [132, 18],
+];
+
+const DESKTOP_LABELS: { x: number; y: number; text: string; kind: 'river' | 'place' }[] = [
+  { x: 282, y: -255, text: 'Tonle Sap', kind: 'river' },
+  { x: 372, y: -105, text: 'Mekong', kind: 'river' },
+  { x: 285, y: 265, text: 'Bassac', kind: 'river' },
+  { x: 75, y: -216, text: 'Wat Phnom', kind: 'place' },
+  { x: 148, y: -42, text: 'Royal Palace', kind: 'place' },
+  { x: 85, y: 196, text: 'Independence Monument', kind: 'place' },
+  { x: -245, y: -268, text: 'Toul Kork', kind: 'place' },
+  { x: 38, y: 256, text: 'BKK1', kind: 'place' },
+  { x: 358, y: 162, text: 'Koh Pich', kind: 'place' },
+  { x: 420, y: -235, text: 'Chroy Changvar', kind: 'place' },
+];
+
+const MOBILE_LABELS: { x: number; y: number; text: string; kind: 'river' | 'place' }[] = [
+  { x: -158, y: 38, text: 'Toul Kork', kind: 'place' },
+  { x: -8, y: -88, text: 'Wat Phnom', kind: 'place' },
+  { x: 160, y: 10, text: 'Royal Palace', kind: 'place' },
+  { x: 212, y: -42, text: 'Chaktomuk', kind: 'river' },
+];
+
+const RIVER_DROPS = [
+  { x: 272, y: -180, phase: 0.1 },
+  { x: 305, y: -30, phase: 0.42 },
+  { x: 288, y: 115, phase: 0.71 },
+  { x: 395, y: -15, phase: 0.88 },
+];
+
+const DESKTOP_LOTUS_CLUSTERS: LotusCluster[] = [
   {
-    badge: 'Phnom Penh · Live Map',
-    kind: 'info' as const,
-    km: 'ផែនទីភ្នំពេញ — តាមដានទឹកលិច និងផ្លូវស្ងួត',
-    en: 'Phnom Penh live map — scanning flooded streets.',
+    x: 236,
+    y: -215,
+    phase: 0.4,
+    pads: [
+      { dx: -10, dy: 4, r: 5.5, angle: 0.4, hasBloom: true },
+      { dx: 4, dy: -6, r: 4.5, angle: 1.9 },
+      { dx: 11, dy: 6, r: 5, angle: -0.7, hasBloom: true },
+    ],
   },
   {
-    badge: '26 cm · Flooded Street',
-    kind: 'warn' as const,
-    km: 'ភ្លៀងខ្លាំង ផ្លូវលិចទឹក — ជួយរុញម៉ូតូគ្នាកាត់ទឹក',
-    en: 'Heavy rain floods the street — a stranger helps push a stalled moto.',
+    x: 115,
+    y: -158,
+    phase: 1.8,
+    pads: [
+      { dx: -6, dy: 2, r: 4.5, angle: 0.9, hasBloom: true },
+      { dx: 6, dy: -3, r: 4, angle: 2.6 },
+    ],
   },
   {
-    badge: 'Chrok AI · Dry Route',
-    kind: 'safe' as const,
-    km: 'Chrok រកឃើញផ្លូវស្ងួត — ជិះដោយសុវត្ថិភាព',
-    en: 'Chrok lights up the dry bypass — ride safe across the city.',
+    x: 245,
+    y: 230,
+    phase: 3.1,
+    pads: [
+      { dx: -8, dy: -4, r: 5.2, angle: 0.2, hasBloom: true },
+      { dx: 5, dy: 5, r: 4.6, angle: 2.1 },
+      { dx: 14, dy: -2, r: 4.2, angle: -1.1, hasBloom: true },
+    ],
   },
 ];
 
+const MOBILE_LOTUS_CLUSTERS: LotusCluster[] = [
+  {
+    x: 176,
+    y: 36,
+    phase: 0.9,
+    pads: [
+      { dx: -7, dy: 3, r: 4.4, angle: 0.5, hasBloom: true },
+      { dx: 5, dy: -4, r: 3.8, angle: 2.1 },
+      { dx: 9, dy: 5, r: 4.0, angle: -0.8, hasBloom: true },
+    ],
+  },
+];
+
+const BOAT_PATHS: { pts: [number, number][]; period: number; offset: number; lantern: boolean }[] = [
+  {
+    pts: [[252, -310], [268, -140], [278, 10], [270, 170], [254, 340]],
+    period: 36_000,
+    offset: 0.12,
+    lantern: true,
+  },
+  {
+    pts: [[295, 290], [306, 120], [312, -30], [302, -210], [282, -350]],
+    period: 42_000,
+    offset: 0.58,
+    lantern: true,
+  },
+  {
+    pts: [[340, 20], [425, -35], [510, -85], [600, -145]],
+    period: 32_000,
+    offset: 0.35,
+    lantern: false,
+  },
+];
+
+const MOBILE_BOAT_PATH: [number, number][] = [
+  [188, 52],
+  [192, 14],
+  [195, -24],
+  [190, -64],
+];
+
+const DRY_RIDERS: { pts: [number, number][]; period: number; offset: number; poncho: string }[] = [
+  {
+    pts: [[10, -320], [8, -185], [4, 25], [2, 220], [10, 340]],
+    period: 18_000,
+    offset: 0.15,
+    poncho: '#34d399',
+  },
+  {
+    pts: [[-360, 162], [-210, 166], [4, 168], [85, 168], [210, 165]],
+    period: 21_000,
+    offset: 0.62,
+    poncho: '#38bdf8',
+  },
+];
+
+const DESKTOP_SHELTERS: [number, number][] = [
+  [-110, -162],
+  [36, 118],
+];
+
+const MOBILE_SHELTERS: [number, number][] = [[-78, -42]];
+
+const RAIN_STREAKS = Array.from({ length: 54 }, (_, i) => {
+  const s = Math.sin(i * 78.233 + 11.7) * 43758.5453;
+  const r1 = s - Math.floor(s);
+  const s2 = Math.sin(i * 39.17 + 91.3) * 24634.6345;
+  const r2 = s2 - Math.floor(s2);
+  const layer = i % 2;
+  return {
+    xSeed: r1,
+    ySeed: r2,
+    len: layer === 0 ? 18 + r1 * 14 : 28 + r2 * 18,
+    speed: layer === 0 ? 0.24 : 0.38,
+    alpha: layer === 0 ? 0.62 : 1.0,
+  };
+});
+
+interface SampledPoint {
+  x: number;
+  y: number;
+  d: number;
+}
+
+function buildSpline(pts: [number, number][], segments = 16): SampledPoint[] {
+  const out: SampledPoint[] = [];
+  let totalDist = 0;
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+    for (let s = 0; s < segments; s++) {
+      if (i > 0 && s === 0) continue;
+      const t = s / segments;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x =
+        0.5 *
+        (2 * p1[0] +
+          (-p0[0] + p2[0]) * t +
+          (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+          (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const y =
+        0.5 *
+        (2 * p1[1] +
+          (-p0[1] + p2[1]) * t +
+          (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+          (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      if (out.length > 0) {
+        const prev = out[out.length - 1];
+        totalDist += Math.hypot(x - prev.x, y - prev.y);
+      }
+      out.push({ x, y, d: totalDist });
+    }
+  }
+
+  const last = pts[pts.length - 1];
+  const prev = out[out.length - 1];
+  totalDist += Math.hypot(last[0] - prev.x, last[1] - prev.y);
+  out.push({ x: last[0], y: last[1], d: totalDist });
+  return out;
+}
+
+const DESKTOP_SPLINE = buildSpline(DESKTOP_DRY_ROUTE, 18);
+const MOBILE_SPLINE = buildSpline(MOBILE_DRY_ROUTE, 18);
+const DESKTOP_BLOCKED_SPLINE = buildSpline(DESKTOP_BLOCKED_ROUTE, 14);
+const MOBILE_BLOCKED_SPLINE = buildSpline(MOBILE_BLOCKED_ROUTE, 14);
+
+function sampleSplineInto(spline: SampledPoint[], norm: number, out: { x: number; y: number }): void {
+  const total = spline[spline.length - 1].d;
+  const target = clamp01(norm) * total;
+  let lo = 0;
+  let hi = spline.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (spline[mid].d <= target) lo = mid;
+    else hi = mid;
+  }
+  const a = spline[lo];
+  const b = spline[hi];
+  const span = Math.max(1e-6, b.d - a.d);
+  const f = (target - a.d) / span;
+  out.x = a.x + (b.x - a.x) * f;
+  out.y = a.y + (b.y - a.y) * f;
+}
+
+function drawPartialSpline(ctx: CanvasRenderingContext2D, spline: SampledPoint[], progress: number) {
+  if (progress <= 0.001) return;
+  const total = spline[spline.length - 1].d;
+  const target = clamp01(progress) * total;
+  ctx.beginPath();
+  ctx.moveTo(spline[0].x, spline[0].y);
+  for (let i = 1; i < spline.length; i++) {
+    const prev = spline[i - 1];
+    const curr = spline[i];
+    if (curr.d <= target) {
+      ctx.lineTo(curr.x, curr.y);
+    } else {
+      const span = Math.max(1e-6, curr.d - prev.d);
+      const f = (target - prev.d) / span;
+      ctx.lineTo(prev.x + (curr.x - prev.x) * f, prev.y + (curr.y - prev.y) * f);
+      break;
+    }
+  }
+  ctx.stroke();
+}
+
+function sampleLinearPathInto(
+  pts: [number, number][],
+  norm: number,
+  out: { x: number; y: number; angle: number },
+): void {
+  const segCount = pts.length - 1;
+  const f = (((norm % 1) + 1) % 1) * segCount;
+  const idx = Math.min(segCount - 1, Math.floor(f));
+  const t = f - idx;
+  const [x1, y1] = pts[idx];
+  const [x2, y2] = pts[idx + 1];
+  out.x = x1 + (x2 - x1) * t;
+  out.y = y1 + (y2 - y1) * t;
+  out.angle = Math.atan2(y2 - y1, x2 - x1);
+}
+
+function drawSmoothContour(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rot: number,
+  wobble: number,
+  phase: number,
+) {
+  const steps = 40;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * TAU;
+    const mod = 1 + wobble * Math.sin(a * 3 + phase) + wobble * 0.55 * Math.cos(a * 5 - phase);
+    const lx = Math.cos(a) * rx * mod;
+    const ly = Math.sin(a) * ry * mod;
+    const px = cx + lx * cos - ly * sin;
+    const py = cy + lx * sin + ly * cos;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function drawPolyline(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[]) {
+  ctx.beginPath();
+  pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+  ctx.stroke();
+}
+
+function drawRoadPolyline(ctx: CanvasRenderingContext2D, pts: [number, number][]) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.stroke();
+}
+
+function drawWatPhnomStupa(ctx: CanvasRenderingContext2D, x: number, y: number, p: ChartPalette, glowPulse: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  const g = ctx.createRadialGradient(0, -4, 1, 0, -4, 24);
+  g.addColorStop(0, `${p.templeGlow}${0.22 + glowPulse * 0.08})`);
+  g.addColorStop(1, `${p.templeGlow}0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, -4, 24, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = p.landmarkFill;
+  ctx.strokeStyle = p.landmarkStroke;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(-10, 6);
+  ctx.lineTo(10, 6);
+  ctx.lineTo(7, 1);
+  ctx.lineTo(5, 1);
+  ctx.lineTo(3.5, -5);
+  ctx.lineTo(2, -5);
+  ctx.lineTo(0, -14);
+  ctx.lineTo(-2, -5);
+  ctx.lineTo(-3.5, -5);
+  ctx.lineTo(-5, 1);
+  ctx.lineTo(-7, 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRoyalPalaceRoof(ctx: CanvasRenderingContext2D, x: number, y: number, p: ChartPalette, glowPulse: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  const g = ctx.createRadialGradient(0, -2, 1, 0, -2, 26);
+  g.addColorStop(0, `${p.templeGlow}${0.20 + glowPulse * 0.08})`);
+  g.addColorStop(1, `${p.templeGlow}0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, -2, 26, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = p.landmarkFill;
+  ctx.strokeStyle = p.landmarkStroke;
+  ctx.lineWidth = 1.25;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-13, 6);
+  ctx.lineTo(13, 6);
+  ctx.lineTo(13, 2);
+  ctx.quadraticCurveTo(8, 0, 5, -3);
+  ctx.lineTo(2, -5);
+  ctx.lineTo(0, -13);
+  ctx.lineTo(-2, -5);
+  ctx.lineTo(-5, -3);
+  ctx.quadraticCurveTo(-8, 0, -13, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawIndependenceMonument(ctx: CanvasRenderingContext2D, x: number, y: number, p: ChartPalette, glowPulse: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  const g = ctx.createRadialGradient(0, -3, 1, 0, -3, 22);
+  g.addColorStop(0, `${p.templeGlow}${0.18 + glowPulse * 0.06})`);
+  g.addColorStop(1, `${p.templeGlow}0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, -3, 22, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = p.landmarkFill;
+  ctx.strokeStyle = p.landmarkStroke;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(-9, 6);
+  ctx.lineTo(9, 6);
+  ctx.lineTo(6, 1);
+  ctx.lineTo(4.5, -2);
+  ctx.lineTo(3.5, -6);
+  ctx.quadraticCurveTo(0, -13, 0, -13);
+  ctx.quadraticCurveTo(0, -13, -3.5, -6);
+  ctx.lineTo(-4.5, -2);
+  ctx.lineTo(-6, 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLotusCluster(ctx: CanvasRenderingContext2D, cluster: LotusCluster, p: ChartPalette, elapsed: number, reducedMotion: boolean) {
+  const sway = reducedMotion ? 0 : Math.sin(elapsed * 0.0014 + cluster.phase) * 1.4;
+  ctx.save();
+  ctx.translate(cluster.x + sway, cluster.y + sway * 0.4);
+  cluster.pads.forEach((pad) => {
+    ctx.save();
+    ctx.translate(pad.dx, pad.dy);
+    ctx.rotate(pad.angle);
+    ctx.fillStyle = p.lilyPad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, pad.r, 0.25, TAU - 0.25);
+    ctx.closePath();
+    ctx.fill();
+
+    if (pad.hasBloom) {
+      ctx.fillStyle = p.lotusPetal;
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * TAU;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * 1.9, Math.sin(a) * 1.9, 1.9, 1.05, a, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = p.lotusCenter;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.1, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function drawRiverBoat(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  lantern: boolean,
+  p: ChartPalette,
+  glowPulse: number,
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  ctx.strokeStyle = p.boatWake;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(-19, -5.5);
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(-19, 5.5);
+  ctx.stroke();
+
+  if (lantern) {
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 14);
+    g.addColorStop(0, `${p.boatGlow}${0.45 + glowPulse * 0.18})`);
+    g.addColorStop(1, `${p.boatGlow}0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = p.boatHull;
+  ctx.beginPath();
+  ctx.moveTo(8, 0);
+  ctx.quadraticCurveTo(2, -2.6, -7, -1.6);
+  ctx.lineTo(-9, 0);
+  ctx.lineTo(-7, 1.6);
+  ctx.quadraticCurveTo(2, 2.6, 8, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  if (lantern) {
+    ctx.fillStyle = p.lotusCenter;
+    ctx.beginPath();
+    ctx.arc(0.5, 0, 1.5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDryShelter(ctx: CanvasRenderingContext2D, x: number, y: number, p: ChartPalette) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = p.shelterBg;
+  ctx.strokeStyle = p.shelterStroke;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.arc(0, 0, 8.5, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-4.5, 0.5);
+  ctx.lineTo(0, -3.5);
+  ctx.lineTo(4.5, 0.5);
+  ctx.moveTo(-3, 0.5);
+  ctx.lineTo(-3, 3.5);
+  ctx.lineTo(3, 3.5);
+  ctx.lineTo(3, 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+interface CachedWorldLayer {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  minX: number;
+  minY: number;
+  drawW: number;
+  drawH: number;
+  empty: boolean;
+}
+
+const WORLD_UNDER_BOUNDS = { minX: -620, minY: -600, maxX: 760, maxY: 620 } as const;
+const WORLD_ROAD_BOUNDS = { minX: -600, minY: -520, maxX: 560, maxY: 520 } as const;
+const WORLD_TOP_BOUNDS = { minX: -380, minY: -320, maxX: 560, maxY: 320 } as const;
+
+function getTargetDpr(width: number, height: number): number {
+  const rawDpr = window.devicePixelRatio || 1;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const isMobileOrPortrait =
+    width < 768 ||
+    height > width ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  const isLowSpec =
+    (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4) ||
+    (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4);
+  const isLargeViewport = width * height > 1920 * 1080;
+  const cap = isMobileOrPortrait || isLowSpec || isLargeViewport ? 1.5 : 2;
+  return Math.min(rawDpr, cap);
+}
+
+function createLayer(): CachedWorldLayer | null {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  return { canvas, ctx, minX: 0, minY: 0, drawW: 0, drawH: 0, empty: true };
+}
+
+function configureWorldLayer(
+  layer: CachedWorldLayer,
+  visMinX: number,
+  visMinY: number,
+  visMaxX: number,
+  visMaxY: number,
+  artBounds: { minX: number; minY: number; maxX: number; maxY: number },
+  texScale: number,
+): boolean {
+  const minX = Math.max(visMinX, artBounds.minX);
+  const minY = Math.max(visMinY, artBounds.minY);
+  const maxX = Math.min(visMaxX, artBounds.maxX);
+  const maxY = Math.min(visMaxY, artBounds.maxY);
+
+  if (maxX <= minX || maxY <= minY) {
+    layer.empty = true;
+    if (layer.canvas.width !== 0) {
+      layer.canvas.width = 0;
+      layer.canvas.height = 0;
+    }
+    return false;
+  }
+
+  const pixelW = Math.max(1, Math.ceil((maxX - minX) * texScale));
+  const pixelH = Math.max(1, Math.ceil((maxY - minY) * texScale));
+  if (layer.canvas.width !== pixelW || layer.canvas.height !== pixelH) {
+    layer.canvas.width = pixelW;
+    layer.canvas.height = pixelH;
+  } else {
+    layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    layer.ctx.clearRect(0, 0, pixelW, pixelH);
+  }
+  layer.ctx.setTransform(texScale, 0, 0, texScale, -minX * texScale, -minY * texScale);
+  layer.minX = minX;
+  layer.minY = minY;
+  layer.drawW = pixelW / texScale;
+  layer.drawH = pixelH / texScale;
+  layer.empty = false;
+  return true;
+}
+
 /**
- * Custom high-DPI OSM-inspired animated Phnom Penh vector map background.
- * - Mobile (< 768px): Clean endless rotating Phnom Penh map only.
- * - Tablet & Laptop (>= 768px): Full map -> smooth zoom-in to large flooded-street
- *   motorbike-pushing story with dialogue bubbles -> smooth zoom-out back to full map.
+ * Animated Phnom Penh cartographic background for Login & auth screens.
+ * Choreographs a 16s storm -> flood -> Plov Chrok dry-reroute visual story arc over
+ * district-aware Phnom Penh street geometry, hydrographic bathymetry, and Khmer monsoon landmarks.
  */
-export function AnimatedMapBg() {
+export function AnimatedMapBg({ theme }: { theme: ThemeName }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const storyCanvasRef = useRef<HTMLCanvasElement>(null);
-  const [captionIdx, setCaptionIdx] = useState(0);
+  const themeRef = useRef<ThemeName>(theme);
+  const drawOnceRef = useRef<(() => void) | null>(null);
+
+  themeRef.current = theme;
 
   useEffect(() => {
-    const sync = () => {
-      const elapsed = Math.max(0, performance.now() - TOUR_EPOCH_MS);
-      const p = (elapsed % STORY_CYCLE_MS) / STORY_CYCLE_MS;
-      const next = p < 0.25 || p >= 0.78 ? 0 : p < 0.56 ? 1 : 2;
-      setCaptionIdx((prev) => (prev === next ? prev : next));
-    };
-    sync();
-    const timer = window.setInterval(sync, 350);
-    return () => window.clearInterval(timer);
-  }, []);
+    drawOnceRef.current?.();
+  }, [theme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const storyCanvas = storyCanvasRef.current;
-    if (!canvas || !storyCanvas) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const sctx = storyCanvas.getContext('2d');
-    if (!ctx || !sctx) return;
+    if (!ctx) return;
 
+    const bgCanvas = document.createElement('canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const worldUnder = createLayer();
+    const worldRoad = createLayer();
+    const worldTop = createLayer();
+    if (!bgCtx || !worldUnder || !worldRoad || !worldTop) return;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let reducedMotion = motionQuery.matches;
+    let disposed = false;
     let rafId = 0;
     let width = 0;
     let height = 0;
+    let dpr = 1;
+    let targetPx = 0;
+    let targetPy = 0;
+    let smoothPx = 0;
+    let smoothPy = 0;
+
+    // Cache key to ensure static offscreen layers only rebuild on viewport/orientation/DPR/theme/motion changes
+    let cachedW = -1;
+    let cachedH = -1;
+    let cachedPortrait = false;
+    let cachedDpr = -1;
+    let cachedTheme: ThemeName | null = null;
+    let cachedReduced = false;
+
+    let cachedRadarTheme: ThemeName | null = null;
+    let cachedRadarGrad: CanvasGradient | null = null;
+
+    // Reusable scratch points for hot-path sampling
+    const scratchPt0 = { x: 0, y: 0 };
+    const scratchPt1 = { x: 0, y: 0 };
+    const scratchBeacon = { x: 0, y: 0 };
+    const scratchPos = { x: 0, y: 0, angle: 0 };
+
+    const invalidateStaticCache = () => {
+      cachedTheme = null;
+    };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const nextDpr = getTargetDpr(nextW, nextH);
+      const pixelW = Math.max(1, Math.floor(nextW * nextDpr));
+      const pixelH = Math.max(1, Math.floor(nextH * nextDpr));
+
+      width = nextW;
+      height = nextH;
+      dpr = nextDpr;
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      storyCanvas.width = Math.max(1, Math.floor(width * dpr));
-      storyCanvas.height = Math.max(1, Math.floor(height * dpr));
-      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
-    window.addEventListener('resize', resize);
 
-    const rand = (seed: number) => {
-      const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
-      return s - Math.floor(s);
-    };
+    const ensureStaticCaches = (
+      currentTheme: ThemeName,
+      isPortrait: boolean,
+      anchorX: number,
+      anchorY: number,
+      baseScale: number,
+    ) => {
+      if (
+        cachedW === width &&
+        cachedH === height &&
+        cachedPortrait === isPortrait &&
+        cachedDpr === dpr &&
+        cachedTheme === currentTheme &&
+        cachedReduced === reducedMotion
+      ) {
+        return;
+      }
 
-    const buildings: { x: number; y: number; w: number; h: number; tall: number }[] = [];
-    for (let gx = -860; gx <= 560; gx += 74) {
-      for (let gy = -760; gy <= 760; gy += 70) {
-        if (gx > 218 + Math.sin(gy * 0.005) * 58 && gx < 370) continue;
-        if (gx > 470 && gy > -120 && gy < 460) continue;
-        if (Math.hypot(gx - 90, gy + 240) < 92) continue;
-        if (Math.hypot(gx - 155, gy - 40) < 100) continue;
-        if (Math.hypot(gx - 110, gy - 205) < 72) continue;
-        for (let k = 0; k < 3; k++) {
-          const seed = gx * 31 + gy * 17 + k * 7;
-          buildings.push({
-            x: gx + 9 + rand(seed) * 34,
-            y: gy + 9 + rand(seed + 1) * 30,
-            w: 13 + rand(seed + 2) * 26,
-            h: 11 + rand(seed + 3) * 22,
-            tall: 2 + rand(seed + 4) * 5.5,
+      cachedW = width;
+      cachedH = height;
+      cachedPortrait = isPortrait;
+      cachedDpr = dpr;
+      cachedTheme = currentTheme;
+      cachedReduced = reducedMotion;
+
+      const p = CHART_PALETTES[currentTheme];
+
+      // 1 & 2. Screen-space static backdrop: base gradient + atmospheric glow + graticule grid
+      const pixelW = Math.max(1, Math.floor(width * dpr));
+      const pixelH = Math.max(1, Math.floor(height * dpr));
+      if (bgCanvas.width !== pixelW || bgCanvas.height !== pixelH) {
+        bgCanvas.width = pixelW;
+        bgCanvas.height = pixelH;
+      } else {
+        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+        bgCtx.clearRect(0, 0, pixelW, pixelH);
+      }
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const bgGrad = bgCtx.createLinearGradient(0, 0, 0, height);
+      bgGrad.addColorStop(0, p.bgTop);
+      bgGrad.addColorStop(0.55, p.bgMid);
+      bgGrad.addColorStop(1, p.bgBot);
+      bgCtx.fillStyle = bgGrad;
+      bgCtx.fillRect(0, 0, width, height);
+
+      const atm = bgCtx.createRadialGradient(anchorX, anchorY, 10, anchorX, anchorY, Math.max(width, height) * 0.65);
+      atm.addColorStop(0, p.atmInner);
+      atm.addColorStop(0.55, p.atmMid);
+      atm.addColorStop(1, p.atmOuter);
+      bgCtx.fillStyle = atm;
+      bgCtx.fillRect(0, 0, width, height);
+
+      const gridStep = 72;
+      bgCtx.strokeStyle = p.grid;
+      bgCtx.lineWidth = 1;
+      bgCtx.beginPath();
+      for (let gx = (anchorX % gridStep) - gridStep; gx < width; gx += gridStep) {
+        bgCtx.moveTo(gx, 0);
+        bgCtx.lineTo(gx, height);
+      }
+      for (let gy = (anchorY % gridStep) - gridStep; gy < height; gy += gridStep) {
+        bgCtx.moveTo(0, gy);
+        bgCtx.lineTo(width, gy);
+      }
+      bgCtx.stroke();
+
+      // Compute visible world bounds across maximum drift, parallax, and micro-zoom
+      const minZoom = reducedMotion ? 1 : 1.018 - (isPortrait ? 0.012 : 0.022);
+      const maxZoom = reducedMotion ? 1 : 1.018 + (isPortrait ? 0.012 : 0.022);
+      const centerX = isPortrait ? 0 : -26;
+      const centerY = isPortrait ? 6 : -16;
+      const driftAmpX = isPortrait ? 6 : 24;
+      const driftAmpY = isPortrait ? 4 : 14;
+      const maxShiftX = reducedMotion ? 0 : driftAmpX + 14;
+      const maxShiftY = reducedMotion ? 0 : driftAmpY + 10;
+      const minWorldScale = Math.max(1e-4, baseScale * minZoom);
+
+      const visMinX = (0 - anchorX) / minWorldScale - centerX - maxShiftX - 16;
+      const visMaxX = (width - anchorX) / minWorldScale - centerX + maxShiftX + 16;
+      const visMinY = (0 - anchorY) / minWorldScale - centerY - maxShiftY - 16;
+      const visMaxY = (height - anchorY) / minWorldScale - centerY + maxShiftY + 16;
+      const texScale = baseScale * maxZoom * dpr;
+
+      // World Under-Layer: parks, elevation contours, callouts, 2.5D city blocks, riverbanks, bathymetry, Koh Pich
+      if (configureWorldLayer(worldUnder, visMinX, visMinY, visMaxX, visMaxY, WORLD_UNDER_BOUNDS, texScale)) {
+        const uCtx = worldUnder.ctx;
+
+        // Parks
+        const parks = isPortrait ? MOBILE_PARKS : DESKTOP_PARKS;
+        uCtx.fillStyle = p.parkFill;
+        parks.forEach(([px, py, rx, ry, rot]) => {
+          uCtx.beginPath();
+          uCtx.ellipse(px, py, rx, ry, rot, 0, TAU);
+          uCtx.fill();
+        });
+
+        // Topographic elevation contours + elevation micro-callouts
+        HILLS.forEach((h) => {
+          for (let r = 1; r <= h.rings; r++) {
+            const frac = r / h.rings;
+            drawSmoothContour(uCtx, h.x, h.y, h.rx * frac, h.ry * frac, h.rot, h.wobble, h.phase);
+            uCtx.strokeStyle = r % 3 === 0 ? p.contourMajor : p.contourMinor;
+            uCtx.lineWidth = r % 3 === 0 ? 1.1 : 0.75;
+            uCtx.stroke();
+          }
+        });
+
+        if (!isPortrait) {
+          uCtx.font = '500 8.5px "IBM Plex Mono", ui-monospace, monospace';
+          uCtx.fillStyle = p.microLabel;
+          uCtx.textAlign = 'center';
+          uCtx.textBaseline = 'middle';
+          ELEVATION_CALLOUTS.forEach((ec) => uCtx.fillText(ec.text, ec.x, ec.y));
+        }
+
+        // 2.5D Urban block footprints (batched by fillStyle to minimize state switches)
+        uCtx.fillStyle = p.blockShadow;
+        for (let i = 0; i < CITY_BLOCKS.length; i++) {
+          const b = CITY_BLOCKS[i];
+          uCtx.fillRect(b.x + 1.5, b.y + 1.8, b.w, b.h);
+        }
+        uCtx.fillStyle = p.blockFill;
+        for (let i = 0; i < CITY_BLOCKS.length; i++) {
+          const b = CITY_BLOCKS[i];
+          uCtx.fillRect(b.x, b.y, b.w, b.h);
+        }
+        uCtx.fillStyle = p.blockTopEdge;
+        for (let i = 0; i < CITY_BLOCKS.length; i++) {
+          const b = CITY_BLOCKS[i];
+          uCtx.fillRect(b.x, b.y, b.w, 1);
+        }
+
+        // Chaktomuk 4-river confluence + bathymetric shelf contours
+        uCtx.fillStyle = p.riverFill;
+        uCtx.strokeStyle = p.riverStroke;
+        uCtx.lineWidth = 1.7;
+
+        uCtx.beginPath();
+        uCtx.moveTo(195, -560);
+        uCtx.bezierCurveTo(220, -280, 232, -90, 244, 80);
+        uCtx.bezierCurveTo(250, 240, 224, 410, 212, 580);
+        uCtx.lineTo(318, 580);
+        uCtx.bezierCurveTo(328, 380, 336, 195, 344, 45);
+        uCtx.bezierCurveTo(368, -115, 340, -320, 305, -560);
+        uCtx.closePath();
+        uCtx.fill();
+        uCtx.stroke();
+
+        uCtx.beginPath();
+        uCtx.moveTo(318, -22);
+        uCtx.bezierCurveTo(435, -75, 560, -185, 720, -270);
+        uCtx.lineTo(720, 360);
+        uCtx.bezierCurveTo(535, 240, 415, 165, 318, 108);
+        uCtx.closePath();
+        uCtx.fill();
+        uCtx.stroke();
+
+        uCtx.strokeStyle = p.bathymetry;
+        uCtx.lineWidth = 0.9;
+        uCtx.beginPath();
+        uCtx.moveTo(214, -520);
+        uCtx.bezierCurveTo(236, -260, 248, -80, 258, 82);
+        uCtx.bezierCurveTo(262, 235, 240, 395, 228, 540);
+        uCtx.moveTo(292, -520);
+        uCtx.bezierCurveTo(322, -300, 346, -110, 326, 48);
+        uCtx.bezierCurveTo(318, 195, 310, 375, 302, 540);
+        uCtx.moveTo(342, -6);
+        uCtx.bezierCurveTo(450, -56, 568, -162, 700, -236);
+        uCtx.stroke();
+
+        // Koh Pich island
+        uCtx.fillStyle = p.islandFill;
+        uCtx.strokeStyle = p.riverStroke;
+        uCtx.lineWidth = 1.5;
+        uCtx.beginPath();
+        uCtx.ellipse(358, 162, 36, 66, 0.08, 0, TAU);
+        uCtx.fill();
+        uCtx.stroke();
+      }
+
+      // World Road-Layer: district streets, major roads, roundabouts, bridge lamps
+      if (configureWorldLayer(worldRoad, visMinX, visMinY, visMaxX, visMaxY, WORLD_ROAD_BOUNDS, texScale)) {
+        const rCtx = worldRoad.ctx;
+        rCtx.lineCap = 'round';
+        rCtx.lineJoin = 'round';
+        rCtx.strokeStyle = p.minorStreet;
+        rCtx.lineWidth = 1;
+        rCtx.beginPath();
+        DISTRICT_STREETS.forEach(([x1, y1, x2, y2]) => {
+          rCtx.moveTo(x1, y1);
+          rCtx.lineTo(x2, y2);
+        });
+        rCtx.stroke();
+
+        if (p.majorRoadCasing) {
+          rCtx.strokeStyle = p.majorRoadCasing;
+          rCtx.lineWidth = 3.8;
+          MAJOR_ROADS.forEach((road) => drawRoadPolyline(rCtx, road));
+        }
+        rCtx.strokeStyle = p.majorRoad;
+        rCtx.lineWidth = 2.2;
+        MAJOR_ROADS.forEach((road) => drawRoadPolyline(rCtx, road));
+
+        [
+          [75, -185, 13],
+          [85, 168, 11],
+        ].forEach(([rx, ry, rad]) => {
+          rCtx.beginPath();
+          rCtx.arc(rx, ry, rad, 0, TAU);
+          rCtx.fillStyle = p.roundaboutFill;
+          rCtx.fill();
+          rCtx.strokeStyle = p.roundaboutStroke;
+          rCtx.lineWidth = 2;
+          rCtx.stroke();
+        });
+
+        if (!isPortrait) {
+          BRIDGE_LAMPS.forEach(([lx, ly]) => {
+            if (p.lampHalo !== 'rgba(217, 119, 6, 0)') {
+              rCtx.fillStyle = p.lampHalo;
+              rCtx.beginPath();
+              rCtx.arc(lx, ly, 4, 0, TAU);
+              rCtx.fill();
+            }
+            rCtx.fillStyle = p.lampCore;
+            rCtx.beginPath();
+            rCtx.arc(lx, ly, 1.2, 0, TAU);
+            rCtx.fill();
           });
         }
       }
-    }
 
-    const minorStreets: [number, number, number, number][] = [];
-    for (let x = -840; x <= 250; x += 74) minorStreets.push([x, -760, x, 760]);
-    for (let y = -740; y <= 740; y += 70) minorStreets.push([-860, y, 285, y]);
-    for (let x = 400; x <= 580; x += 68) minorStreets.push([x, -740, x, -160]);
-    for (let y = -700; y <= -180; y += 70) minorStreets.push([380, y, 620, y]);
+      // World Top-Layer: shelters, landmark silhouettes, static labels
+      if (configureWorldLayer(worldTop, visMinX, visMinY, visMaxX, visMaxY, WORLD_TOP_BOUNDS, texScale)) {
+        const tCtx = worldTop.ctx;
 
-    const majorRoads: { pts: [number, number][]; w: number; trunk?: boolean }[] = [
-      { pts: [[-920, -230], [-420, -225], [-120, -230], [90, -240], [270, -255]], w: 12.5, trunk: true },
-      { pts: [[20, -820], [18, -320], [12, 10], [8, 360], [28, 820]], w: 12.5, trunk: true },
-      { pts: [[90, -820], [95, -240], [115, -30], [110, 205], [105, 520], [135, 820]], w: 11.5, trunk: true },
-      { pts: [[185, -800], [218, -320], [236, -40], [244, 210], [225, 560], [208, 820]], w: 10 },
-      { pts: [[-840, 195], [-320, 202], [12, 204], [110, 205], [244, 210]], w: 11.5, trunk: true },
-      { pts: [[-620, -520], [-290, -140], [-140, 140], [12, 340], [230, 500]], w: 10.5 },
-      { pts: [[-700, -540], [-560, -120], [-440, 260], [-190, 540], [210, 640]], w: 10.5 },
-      { pts: [[160, -430], [340, -445], [485, -470], [560, -760]], w: 10.5, trunk: true },
-      { pts: [[244, 190], [335, 195], [400, 205], [392, 285]], w: 8.5 },
-      { pts: [[-740, -78], [-320, -74], [-135, -70], [12, -68], [236, -65]], w: 9.5 },
-    ];
+        const shelters = isPortrait ? MOBILE_SHELTERS : DESKTOP_SHELTERS;
+        shelters.forEach(([sx, sy]) => drawDryShelter(tCtx, sx, sy, p));
 
-    const safeRoute: [number, number][] = [
-      [-420, -225], [-240, -228], [-120, -230], [18, -234], [90, -240],
-      [115, -30], [110, 205], [12, 204], [12, 340], [105, 520],
-    ];
-    const altRoute: [number, number][] = [
-      [160, -430], [218, -320], [236, -40], [244, 210], [335, 195], [400, 205],
-    ];
-    const thirdRoute: [number, number][] = [
-      [-560, -120], [-320, -74], [-135, -70], [12, -68], [18, -234], [90, -240],
-    ];
-
-    const landmarks: { x: number; y: number; name: string }[] = [
-      { x: 90, y: -240, name: 'Wat Phnom' },
-      { x: 165, y: -35, name: 'Royal Palace' },
-      { x: 110, y: 205, name: 'Independence Monument' },
-      { x: -245, y: -295, name: 'Toul Kork' },
-      { x: 58, y: 315, name: 'BKK1' },
-      { x: 245, y: -130, name: 'Sisowath Quay' },
-      { x: -135, y: -70, name: 'Phsar Depo' },
-      { x: -215, y: 70, name: 'Olympic Stadium' },
-      { x: 395, y: 200, name: 'Koh Pich' },
-      { x: 485, y: -310, name: 'Chroy Changvar' },
-      { x: -380, y: 205, name: 'Tuol Tompoung' },
-    ];
-
-    const floodPins: { x: number; y: number; text: string; kind: 'warn' | 'safe' | 'watch' }[] = [
-      { x: -135, y: -70, text: '26 cm', kind: 'warn' },
-      { x: 110, y: 205, text: '7 cm', kind: 'safe' },
-      { x: 230, y: -155, text: '14 cm', kind: 'watch' },
-      { x: -290, y: -225, text: '4 cm', kind: 'safe' },
-      { x: -215, y: 70, text: '19 cm', kind: 'warn' },
-      { x: 395, y: 185, text: '5 cm', kind: 'safe' },
-    ];
-
-    const TAU = Math.PI * 2;
-    const waypoints: Waypoint[] = [
-      { x: -150, y: -220, angle: 0.00 * TAU, scale: 1.14 },
-      { x: 90,   y: -240, angle: 0.12 * TAU, scale: 1.24 },
-      { x: 240,  y: -110, angle: 0.25 * TAU, scale: 1.20 },
-      { x: 180,  y: 25,   angle: 0.37 * TAU, scale: 1.26 },
-      { x: 340,  y: 195,  angle: 0.50 * TAU, scale: 1.18 },
-      { x: 95,   y: 235,  angle: 0.63 * TAU, scale: 1.24 },
-      { x: -175, y: 110,  angle: 0.76 * TAU, scale: 1.16 },
-      { x: -260, y: -85,  angle: 0.88 * TAU, scale: 1.15 },
-    ];
-
-    const TOUR_DURATION_MS = 76_000;
-    const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
-    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-
-    const sampleCamera = (elapsedMs: number): Waypoint => {
-      const norm = (elapsedMs % TOUR_DURATION_MS) / TOUR_DURATION_MS;
-      const scaled = norm * waypoints.length;
-      const idx = Math.floor(scaled) % waypoints.length;
-      const nextIdx = (idx + 1) % waypoints.length;
-      const localT = easeInOutSine(scaled - Math.floor(scaled));
-      const a = waypoints[idx];
-      const b = waypoints[nextIdx];
-      const bAngle = nextIdx === 0 ? TAU : b.angle;
-      return {
-        x: lerp(a.x, b.x, localT),
-        y: lerp(a.y, b.y, localT),
-        angle: lerp(a.angle, bAngle, localT),
-        scale: lerp(a.scale, b.scale, localT),
-      };
-    };
-
-    const drawPath = (pts: [number, number][]) => {
-      ctx.beginPath();
-      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-      ctx.stroke();
-    };
-
-    const sampleRoutePt = (pts: [number, number][], progress: number): [number, number] => {
-      const segCount = pts.length - 1;
-      const segF = (progress % 1) * segCount;
-      const idx = Math.min(segCount - 1, Math.floor(segF));
-      const t = segF - idx;
-      return [lerp(pts[idx][0], pts[idx + 1][0], t), lerp(pts[idx][1], pts[idx + 1][1], t)];
-    };
-
-    const drawSpeechBubble = (
-      c: CanvasRenderingContext2D,
-      x: number,
-      y: number,
-      kmText: string,
-      enText: string,
-      tailDir: 'left' | 'right',
-      accent: string,
-      alpha: number,
-    ) => {
-      if (alpha <= 0.02) return;
-      c.save();
-      c.globalAlpha *= alpha;
-      c.translate(x, y);
-
-      c.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
-      const w1 = c.measureText(kmText).width;
-      c.font = '500 10.5px Inter, system-ui, sans-serif';
-      const w2 = c.measureText(enText).width;
-      const bw = Math.max(w1, w2) + 24;
-      const bh = 42;
-
-      c.shadowColor = 'rgba(15, 27, 51, 0.16)';
-      c.shadowBlur = 12;
-      c.shadowOffsetY = 4;
-      c.fillStyle = 'rgba(255, 255, 255, 0.96)';
-      c.beginPath();
-      c.roundRect(-bw / 2, -bh, bw, bh, 13);
-      c.fill();
-      c.shadowColor = 'transparent';
-
-      c.lineWidth = 1.6;
-      c.strokeStyle = accent;
-      c.stroke();
-
-      const tx = tailDir === 'left' ? -bw * 0.22 : bw * 0.22;
-      c.fillStyle = 'rgba(255, 255, 255, 0.96)';
-      c.beginPath();
-      c.moveTo(tx - 6, -1);
-      c.lineTo(tx, 9);
-      c.lineTo(tx + 7, -1);
-      c.closePath();
-      c.fill();
-
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.font = '700 12px "Kantumruy Pro", Inter, system-ui, sans-serif';
-      c.fillStyle = '#0f1b33';
-      c.fillText(kmText, 0, -bh + 14.5);
-
-      c.font = '500 10.5px Inter, system-ui, sans-serif';
-      c.fillStyle = '#475569';
-      c.fillText(enText, 0, -bh + 30);
-      c.restore();
-    };
-
-    /**
-     * Large cinematic street-level zoom scene on flat 1:1 overlay canvas (Tablet & Laptop only):
-     * Positioned mathematically in the exact open viewport area for iPad portrait, iPad landscape, and laptop.
-     */
-    const drawZoomStoryScene = (c: CanvasRenderingContext2D, elapsed: number, zoomBlend: number, sceneT: number) => {
-      if (zoomBlend <= 0.01) return;
-
-      const isTabletPortrait = height > width;
-      let cx: number;
-      let cy: number;
-      let maxW: number;
-
-      if (isTabletPortrait) {
-        // iPad portrait: login card sits in the lower half; scene centers cleanly in the upper showcase
-        cx = width * 0.5;
-        cy = Math.max(205, height * 0.245);
-        maxW = Math.min(460, width - 64);
-      } else if (width >= 1280) {
-        // Laptop / desktop: card is 460px + 80px right padding -> open left column is [0 .. width - 540]
-        const openW = Math.max(320, width - 540);
-        cx = openW * 0.5;
-        cy = height * 0.53;
-        maxW = Math.min(500, openW - 64);
-      } else {
-        // iPad landscape (768..1279px wide): card is 440px + 56px right padding -> open left column is [0 .. width - 496]
-        const openW = Math.max(280, width - 496);
-        cx = openW * 0.5;
-        cy = height * 0.54;
-        maxW = Math.min(430, openW - 40);
-      }
-
-      const scale = (maxW / 420) * lerp(0.58, 1.0, easeOutCubic(zoomBlend));
-
-      const inPush = sceneT < 0.56;
-      const inScan = sceneT >= 0.56 && sceneT < 0.74;
-      const inCruise = sceneT >= 0.74;
-
-      const travel = inPush
-        ? lerp(-95, -10, sceneT / 0.56)
-        : inScan
-          ? lerp(-10, 14, (sceneT - 0.56) / 0.18)
-          : lerp(14, 155, easeInOutSine((sceneT - 0.74) / 0.26));
-
-      const floodAlpha = inPush ? 1 : inScan ? 1 - (sceneT - 0.56) / 0.18 : 0;
-      const stride = Math.sin(elapsed * 0.0105);
-      const bob = inPush ? Math.abs(stride) * 2.6 : inCruise ? Math.sin(elapsed * 0.025) * 1.2 : 0.7;
-      const wheelRot = elapsed * (inCruise ? 0.024 : 0.0045);
-
-      c.save();
-      c.globalAlpha = clamp01(zoomBlend * 1.15);
-      c.translate(cx, cy);
-      c.scale(scale, scale);
-
-      c.shadowColor = 'rgba(15, 27, 51, 0.20)';
-      c.shadowBlur = 32;
-      c.shadowOffsetY = 12;
-      c.fillStyle = 'rgba(244, 248, 253, 0.92)';
-      c.beginPath();
-      c.roundRect(-210, -118, 420, 236, 30);
-      c.fill();
-      c.shadowColor = 'transparent';
-      c.lineWidth = 2;
-      c.strokeStyle = 'rgba(255, 255, 255, 0.96)';
-      c.stroke();
-
-      c.save();
-      c.beginPath();
-      c.roundRect(-210, -118, 420, 236, 30);
-      c.clip();
-
-      const sky = c.createLinearGradient(0, -118, 0, 50);
-      sky.addColorStop(0, inCruise ? '#dbeafe' : '#cbd5e1');
-      sky.addColorStop(1, '#eef4fb');
-      c.fillStyle = sky;
-      c.fillRect(-210, -118, 420, 175);
-
-      c.fillStyle = 'rgba(186, 203, 224, 0.55)';
-      [
-        [-195, -24, 52, 74], [-138, -38, 60, 88], [-72, -16, 48, 66],
-        [18, -32, 64, 82], [90, -22, 54, 72], [152, -36, 56, 86],
-      ].forEach(([bx, by, bw, bh]) => c.fillRect(bx, by, bw, bh));
-
-      c.fillStyle = 'rgba(134, 214, 160, 0.55)';
-      [[-10, 14, 22], [148, 18, 20], [-162, 20, 18]].forEach(([tx, ty, tr]) => {
-        c.beginPath();
-        c.arc(tx, ty, tr, 0, TAU);
-        c.fill();
-      });
-
-      c.fillStyle = inCruise ? '#dbeafe' : '#cbd5e1';
-      c.fillRect(-210, 44, 420, 76);
-      c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-      c.lineWidth = 2.6;
-      c.setLineDash([16, 16]);
-      c.lineDashOffset = inCruise ? -(elapsed * 0.11) : -(elapsed * 0.02);
-      c.beginPath();
-      c.moveTo(-210, 74);
-      c.lineTo(210, 74);
-      c.stroke();
-      c.setLineDash([]);
-
-      if (floodAlpha > 0.02) {
-        c.fillStyle = `rgba(37, 138, 232, ${0.34 * floodAlpha})`;
-        c.fillRect(-210, 48, 420, 72);
-
-        c.strokeStyle = `rgba(255, 255, 255, ${0.65 * floodAlpha})`;
-        c.lineWidth = 2;
-        c.beginPath();
-        for (let wx = -210; wx <= 210; wx += 10) {
-          const wy = 52 + Math.sin(wx * 0.065 + elapsed * 0.007) * 2.6;
-          if (wx === -210) c.moveTo(wx, wy);
-          else c.lineTo(wx, wy);
+        if (isPortrait) {
+          drawWatPhnomStupa(tCtx, -8, -68, p, 0.5);
+          drawRoyalPalaceRoof(tCtx, 160, -14, p, 0.5);
+        } else {
+          drawWatPhnomStupa(tCtx, 75, -185, p, 0.5);
+          drawRoyalPalaceRoof(tCtx, 148, -22, p, 0.5);
+          drawIndependenceMonument(tCtx, 85, 168, p, 0.5);
         }
-        c.stroke();
 
-        c.strokeStyle = `rgba(37, 99, 235, ${0.28 * floodAlpha})`;
-        c.lineWidth = 1.6;
-        for (let i = 0; i < 24; i++) {
-          const rx = ((i * 29 + elapsed * 0.07) % 440) - 220;
-          const ry = ((i * 37 + elapsed * 0.18) % 236) - 118;
-          c.beginPath();
-          c.moveTo(rx, ry);
-          c.lineTo(rx - 7, ry + 16);
-          c.stroke();
-        }
+        const labels = isPortrait ? MOBILE_LABELS : DESKTOP_LABELS;
+        tCtx.textAlign = 'center';
+        tCtx.textBaseline = 'middle';
+        tCtx.lineJoin = 'round';
+        labels.forEach((lbl) => {
+          tCtx.font =
+            lbl.kind === 'river'
+              ? 'italic 600 10.5px Inter, system-ui, sans-serif'
+              : '600 10.5px Inter, system-ui, sans-serif';
+          tCtx.lineWidth = 3;
+          tCtx.strokeStyle = p.labelHalo;
+          tCtx.strokeText(lbl.text, lbl.x, lbl.y);
+          tCtx.fillStyle = lbl.kind === 'river' ? p.labelRiver : p.labelPlace;
+          tCtx.fillText(lbl.text, lbl.x, lbl.y);
+        });
       }
-
-      if (inScan) {
-        const sp = (sceneT - 0.56) / 0.18;
-        const rad = 22 + sp * 175;
-        c.strokeStyle = `rgba(0, 99, 252, ${0.62 * (1 - sp)})`;
-        c.lineWidth = 4;
-        c.beginPath();
-        c.arc(travel + 16, 36, rad, 0, TAU);
-        c.stroke();
-      }
-
-      if (inCruise) {
-        c.strokeStyle = '#0063fc';
-        c.lineWidth = 6;
-        c.beginPath();
-        c.moveTo(-210, 72);
-        c.lineTo(210, 72);
-        c.stroke();
-      }
-
-      // Helper person pushing from behind
-      const helperX = inCruise ? -18 : travel - 48;
-      const helperY = 44 - (inPush ? Math.abs(stride) * 2.4 : 0);
-      c.save();
-      c.translate(helperX, helperY);
-      c.scale(1.38, 1.38);
-
-      c.strokeStyle = '#1e3a5f';
-      c.lineWidth = 4.2;
-      c.lineCap = 'round';
-      const legSwing = inPush ? stride * 7.5 : 0;
-      c.beginPath();
-      c.moveTo(-2, 4);
-      c.lineTo(-4 - legSwing, 16);
-      c.moveTo(2, 4);
-      c.lineTo(5 + legSwing, 16);
-      c.stroke();
-
-      const lean = inPush ? 0.34 : inScan ? 0.14 : -0.04;
-      c.save();
-      c.rotate(lean);
-      c.fillStyle = '#0d9488';
-      c.beginPath();
-      c.roundRect(-7, -14, 13, 19, 6);
-      c.fill();
-
-      c.strokeStyle = '#14b8a6';
-      c.lineWidth = 3.8;
-      c.beginPath();
-      if (inCruise) {
-        const wave = Math.sin(elapsed * 0.018) * 5;
-        c.moveTo(3, -10);
-        c.lineTo(10, -23 + wave);
-      } else {
-        c.moveTo(4, -9);
-        c.lineTo(23, -5);
-      }
-      c.stroke();
-
-      c.fillStyle = '#f5cfa0';
-      c.beginPath();
-      c.arc(1, -20, 5.5, 0, TAU);
-      c.fill();
-      c.fillStyle = '#0f766e';
-      c.beginPath();
-      c.arc(1, -21.5, 5.8, Math.PI, TAU);
-      c.fill();
-      c.restore();
-      c.restore();
-
-      // Motorbike + Rider #1
-      c.save();
-      c.translate(travel + 12, 44 - bob);
-      c.scale(1.38, 1.38);
-
-      if (inCruise) {
-        c.strokeStyle = 'rgba(0, 99, 252, 0.48)';
-        c.lineWidth = 2.2;
-        c.beginPath();
-        c.moveTo(-36, -6);
-        c.lineTo(-60, -6);
-        c.moveTo(-32, 2);
-        c.lineTo(-52, 2);
-        c.stroke();
-      }
-
-      [-15, 16].forEach((wx) => {
-        c.save();
-        c.translate(wx, 10);
-        c.fillStyle = '#1e293b';
-        c.beginPath();
-        c.arc(0, 0, 8.5, 0, TAU);
-        c.fill();
-        c.fillStyle = '#cbd5e1';
-        c.beginPath();
-        c.arc(0, 0, 4.2, 0, TAU);
-        c.fill();
-        c.strokeStyle = '#64748b';
-        c.lineWidth = 1.2;
-        c.rotate(wheelRot);
-        c.beginPath();
-        c.moveTo(-4, 0);
-        c.lineTo(4, 0);
-        c.moveTo(0, -4);
-        c.lineTo(0, 4);
-        c.stroke();
-        c.restore();
-      });
-
-      c.fillStyle = '#0063fc';
-      c.beginPath();
-      c.moveTo(-22, 1);
-      c.lineTo(-4, 1);
-      c.lineTo(5, 7);
-      c.lineTo(13, -7);
-      c.lineTo(20, -6);
-      c.lineTo(18, 8);
-      c.lineTo(-18, 9);
-      c.closePath();
-      c.fill();
-
-      c.fillStyle = '#0f172a';
-      c.beginPath();
-      c.roundRect(-19, -4, 18, 5, 2.5);
-      c.fill();
-      c.strokeStyle = '#94a3b8';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(-20, -2);
-      c.lineTo(-24, -2);
-      c.stroke();
-
-      c.strokeStyle = '#0f172a';
-      c.lineWidth = 2.4;
-      c.beginPath();
-      c.moveTo(13, -7);
-      c.lineTo(10, -14);
-      c.stroke();
-      c.fillStyle = 'rgba(253, 224, 71, 0.58)';
-      c.beginPath();
-      c.moveTo(20, -6);
-      c.lineTo(44, -14);
-      c.lineTo(44, 3);
-      c.closePath();
-      c.fill();
-
-      c.fillStyle = '#f59e0b';
-      c.beginPath();
-      c.roundRect(-10, -20, 12, 17, 5);
-      c.fill();
-      c.strokeStyle = '#fbbf24';
-      c.lineWidth = 3.4;
-      c.beginPath();
-      c.moveTo(0, -15);
-      c.lineTo(10, -13);
-      c.stroke();
-      c.strokeStyle = '#1e293b';
-      c.lineWidth = 3.8;
-      c.beginPath();
-      c.moveTo(-4, -3);
-      c.lineTo(4, 3);
-      c.lineTo(3, 9);
-      c.stroke();
-      c.fillStyle = '#f5cfa0';
-      c.beginPath();
-      c.arc(-3, -25, 5.2, 0, TAU);
-      c.fill();
-      c.fillStyle = '#0063fc';
-      c.beginPath();
-      c.arc(-3, -26.2, 5.8, Math.PI * 0.9, TAU * 1.05);
-      c.fill();
-      c.restore();
-
-      if (floodAlpha > 0.08) {
-        c.fillStyle = `rgba(255, 255, 255, ${0.9 * floodAlpha})`;
-        for (let s = 0; s < 8; s++) {
-          const sp = (elapsed * 0.005 + s * 0.17) % 1;
-          const sx = travel - 36 + s * 13 + Math.cos(s * 2.1) * sp * 12;
-          const sy = 56 - Math.sin(sp * Math.PI) * 14;
-          c.beginPath();
-          c.arc(sx, sy, 2.2 * (1 - sp * 0.5), 0, TAU);
-          c.fill();
-        }
-      }
-
-      if (sceneT >= 0.04 && sceneT < 0.30) {
-        const a = clamp01(Math.min((sceneT - 0.04) / 0.06, (0.30 - sceneT) / 0.06));
-        drawSpeechBubble(
-          c,
-          Math.max(-90, Math.min(95, travel + 22)),
-          -28,
-          '«អូយ! ម៉ូតូរលត់ហើយ ទឹកលិចជ្រៅណាស់!»',
-          '“Oh no, stalled in 26 cm floodwater!”',
-          'left',
-          '#f59e0b',
-          a,
-        );
-      } else if (sceneT >= 0.30 && sceneT < 0.58) {
-        const a = clamp01(Math.min((sceneT - 0.30) / 0.06, (0.58 - sceneT) / 0.06));
-        drawSpeechBubble(
-          c,
-          Math.max(-95, Math.min(85, helperX + 10)),
-          -28,
-          '«ចាំខ្ញុំជួយរុញ! លើកក្រោយមើល Chrok សិន!»',
-          '“I’ll help push! Check Chrok next time!”',
-          'left',
-          '#0d9488',
-          a,
-        );
-      } else if (sceneT >= 0.58 && sceneT < 0.96) {
-        const a = clamp01(Math.min((sceneT - 0.58) / 0.06, (0.96 - sceneT) / 0.06));
-        drawSpeechBubble(
-          c,
-          0,
-          -34,
-          '«អរគុណច្រើន! Chrok រកឃើញផ្លូវស្ងួតហើយ!»',
-          '“Thanks! Chrok found a dry bypass — ride safe!”',
-          'right',
-          '#0063fc',
-          a,
-        );
-      }
-
-      c.restore();
-      c.restore();
     };
 
-    const render = (now: number) => {
-      const elapsed = Math.max(0, now - TOUR_EPOCH_MS);
-      const cam = sampleCamera(elapsed);
-      const isTabletOrLaptop = width >= 768 && height >= 600;
-      const isPortraitPhone = height > width && width < 768;
+    const drawFrame = (now: number) => {
+      if (width <= 0 || height <= 0) return;
+      const currentTheme = themeRef.current;
+      const p = CHART_PALETTES[currentTheme];
+      const elapsed = reducedMotion ? 0 : Math.max(0, now - EPOCH_MS);
+      const isPortrait = height > width;
+      const isLandscapeWide = width >= 768 && width >= height;
+      const glowPulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsed * 0.0022);
 
-      // Compute zoom-in / zoom-out envelope for tablet & laptop story
-      const cycleP = (elapsed % STORY_CYCLE_MS) / STORY_CYCLE_MS;
-      let zoomBlend = 0;
-      let sceneT = 0;
-      if (isTabletOrLaptop) {
-        if (cycleP >= 0.22 && cycleP < 0.30) {
-          zoomBlend = easeInOutSine((cycleP - 0.22) / 0.08);
-          sceneT = 0;
-        } else if (cycleP >= 0.30 && cycleP < 0.72) {
-          zoomBlend = 1;
-          sceneT = (cycleP - 0.30) / 0.42;
-        } else if (cycleP >= 0.72 && cycleP < 0.80) {
-          zoomBlend = 1 - easeInOutSine((cycleP - 0.72) / 0.08);
-          sceneT = 1;
-        }
+      // 16s Choreographed Story Envelope
+      const storyT = reducedMotion ? 0.85 : (elapsed % STORY_PERIOD_MS) / STORY_PERIOD_MS;
+
+      // Beat 1: Storm arrival & rain surge
+      const stormActive = reducedMotion
+        ? 0
+        : storyT < 0.06
+          ? storyT / 0.06
+          : storyT < 0.42
+            ? 1
+            : storyT < 0.78
+              ? 1 - (storyT - 0.42) / 0.36
+              : 0;
+      const rainIntensity = 1 + 0.75 * stormActive;
+
+      // Flood basin swell (10 cm -> 24 cm during storm)
+      const floodSwell = reducedMotion
+        ? 1.0
+        : storyT < 0.30
+          ? lerp(0.76, 1.08, easeInOutCubic(clamp01(storyT / 0.30)))
+          : storyT < 0.72
+            ? 1.08 - 0.08 * ((storyT - 0.30) / 0.42)
+            : 1.0 - 0.24 * easeInOutCubic(clamp01((storyT - 0.86) / 0.14));
+
+      // Beat 2: Direct shortcut flooded -> dims to ghost
+      const blockedAlpha = reducedMotion
+        ? 0.26
+        : storyT < 0.22
+          ? 0
+          : storyT < 0.30
+            ? easeOutCubic((storyT - 0.22) / 0.08) * 0.92
+            : storyT < 0.46
+              ? 0.92
+              : storyT < 0.56
+                ? lerp(0.92, 0.24, easeInOutCubic((storyT - 0.46) / 0.10))
+                : storyT < 0.92
+                  ? 0.24
+                  : lerp(0.24, 0, (storyT - 0.92) / 0.08);
+      const blockedPulse = reducedMotion ? 0 : storyT >= 0.26 && storyT <= 0.50 ? 1 : 0;
+
+      // Beat 3 & 4: Plov Chrok dry bypass progressive draw -> comet glide -> hold -> seamless fade
+      const dryDraw = reducedMotion
+        ? 1
+        : storyT < 0.46
+          ? 0
+          : storyT < 0.66
+            ? easeInOutCubic((storyT - 0.46) / 0.20)
+            : 1;
+      const dryAlpha = reducedMotion
+        ? 1
+        : storyT < 0.46
+          ? 0.14
+          : storyT < 0.52
+            ? lerp(0.14, 1, (storyT - 0.46) / 0.06)
+            : storyT < 0.94
+              ? 1
+              : lerp(1, 0.14, (storyT - 0.94) / 0.06);
+      const dryBeaconT = reducedMotion ? 0.58 : storyT >= 0.62 && storyT <= 0.88 ? (storyT - 0.62) / 0.26 : -1;
+      const arrivalBloom = !reducedMotion && storyT >= 0.84 && storyT <= 0.96 ? (storyT - 0.84) / 0.12 : -1;
+
+      smoothPx += (targetPx - smoothPx) * 0.06;
+      smoothPy += (targetPy - smoothPy) * 0.06;
+
+      const anchorX = isLandscapeWide ? Math.max(220, (width - 480) * 0.52) : width * 0.5;
+      const anchorY = isPortrait ? height * 0.205 : height * 0.5;
+      const baseScale = isPortrait
+        ? Math.max(0.58, Math.min((width - 44) / 370, (height * 0.34) / 145))
+        : isLandscapeWide
+          ? Math.min(1.36, Math.max(0.84, Math.min((width - 360) / 760, height / 640)))
+          : Math.min(1.12, Math.max(0.72, Math.min(width / 640, height / 460)));
+
+      ensureStaticCaches(currentTheme, isPortrait, anchorX, anchorY, baseScale);
+
+      // 1 & 2. Blit cached screen-space backdrop (base gradient + atm + grid) 1:1 in device pixels
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(bgCanvas, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Distant monsoon horizon sheet-lightning shimmer near Beat 1 peak rain (0.21..0.26)
+      if (!reducedMotion && storyT >= 0.21 && storyT <= 0.26) {
+        const flash = Math.sin(((storyT - 0.21) / 0.05) * Math.PI) * 0.11;
+        const lg = ctx.createRadialGradient(width * 0.72, height * 0.14, 10, width * 0.72, height * 0.14, width * 0.58);
+        lg.addColorStop(0, `rgba(${p.lightning}, ${flash})`);
+        lg.addColorStop(1, `rgba(${p.lightning}, 0)`);
+        ctx.fillStyle = lg;
+        ctx.fillRect(0, 0, width, height);
       }
 
-      // Gently zoom the background map in as the story scene zooms in, then pull back out!
-      const storyMapZoom = 1 + zoomBlend * 0.45;
-      const baseScale = isPortraitPhone ? Math.max(width, height) / 1280 : Math.max(width, height) / 1060;
-      const scale = baseScale * cam.scale * storyMapZoom;
-
-      ctx.fillStyle = '#eef3f9';
-      ctx.fillRect(0, 0, width, height);
+      // Living camera glide + desktop pointer parallax
+      const driftAmpX = isPortrait ? 6 : 24;
+      const driftAmpY = isPortrait ? 4 : 14;
+      const driftX = reducedMotion ? 0 : Math.sin((elapsed / 22_000) * TAU) * driftAmpX + smoothPx;
+      const driftY = reducedMotion ? 0 : Math.cos((elapsed / 26_000) * TAU) * driftAmpY + smoothPy;
+      const microZoom = reducedMotion ? 1 : 1.018 + (isPortrait ? 0.012 : 0.022) * Math.sin((elapsed / 24_000) * TAU);
+      const scale = baseScale * microZoom;
 
       ctx.save();
-      ctx.translate(width * 0.5, isPortraitPhone ? height * 0.23 : height * 0.44);
+      ctx.translate(anchorX, anchorY);
       ctx.scale(scale, scale);
-      ctx.rotate(cam.angle);
-      ctx.translate(-cam.x, -cam.y);
+      ctx.translate((isPortrait ? 0 : -26) + driftX, (isPortrait ? 6 : -16) + driftY);
 
-      // 1. Parks & green spaces
-      const parks: [number, number, number, number][] = [
-        [90, -240, 74, 58], [160, -35, 74, 94], [155, 195, 92, 44],
-        [-215, 70, 70, 54], [445, -240, 125, 220], [-360, 290, 68, 48],
-      ];
-      ctx.fillStyle = '#d7ecd8';
-      parks.forEach(([px, py, rx, ry]) => {
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx, ry, 0.12, 0, TAU);
-        ctx.fill();
-      });
+      // 3-6a. Blit cached static world under-layer (parks, contours, 2.5D blocks, riverbanks, bathymetry, Koh Pich)
+      if (!worldUnder.empty) {
+        ctx.drawImage(worldUnder.canvas, worldUnder.minX, worldUnder.minY, worldUnder.drawW, worldUnder.drawH);
+      }
 
-      // 2. Chaktomuk 4-river confluence
-      ctx.fillStyle = '#b9dcf8';
-      ctx.strokeStyle = '#9ac6ee';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(215, -960);
-      ctx.bezierCurveTo(245, -450, 260, -150, 275, 120);
-      ctx.bezierCurveTo(285, 360, 255, 640, 240, 960);
-      ctx.lineTo(355, 960);
-      ctx.bezierCurveTo(370, 560, 380, 260, 390, 60);
-      ctx.bezierCurveTo(420, -180, 385, -520, 345, -960);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(355, -20);
-      ctx.bezierCurveTo(520, -90, 720, -260, 980, -380);
-      ctx.lineTo(980, 540);
-      ctx.bezierCurveTo(680, 350, 480, 230, 355, 150);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      const riverShift = (elapsed * 0.025) % 48;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([18, 30]);
+      // Dynamic river current dashes
+      const riverShift = reducedMotion ? 0 : (elapsed * 0.022) % 44;
+      ctx.strokeStyle = p.riverFlow;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([14, 30]);
       ctx.lineDashOffset = -riverShift;
       ctx.beginPath();
-      ctx.moveTo(295, -750);
-      ctx.bezierCurveTo(315, -320, 330, -40, 322, 260);
-      ctx.bezierCurveTo(315, 520, 305, 720, 295, 860);
+      ctx.moveTo(262, -480);
+      ctx.bezierCurveTo(278, -220, 290, -20, 282, 180);
+      ctx.bezierCurveTo(274, 340, 266, 460, 258, 540);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = '#eaf0f7';
-      ctx.strokeStyle = '#9ac6ee';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(395, 200, 48, 86, 0.08, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
+      // River raindrop ripples
+      if (!reducedMotion) {
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < RIVER_DROPS.length; i++) {
+          const drop = RIVER_DROPS[i];
+          const rp = (elapsed * 0.00034 + drop.phase) % 1;
+          ctx.strokeStyle = `${p.riverRipple}${(1 - rp) * 0.35})`;
+          ctx.beginPath();
+          ctx.arc(drop.x, drop.y, 4 + rp * 22, 0, TAU);
+          ctx.stroke();
+        }
+      }
 
-      // 3. Secondary OSM street grid
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#d8e1ee';
-      ctx.lineWidth = 4.5;
-      minorStreets.forEach(([x1, y1, x2, y2]) => {
+      // Soft drifting Mekong monsoon mist veils
+      if (!isPortrait) {
+        const mistDrift = reducedMotion ? 0 : Math.sin(elapsed * 0.00018) * 18;
+        const m0x = 300 + mistDrift;
+        const m1x = 365 - mistDrift * 0.8;
+        const mg0 = ctx.createRadialGradient(m0x, -70, 6, m0x, -70, 120);
+        mg0.addColorStop(0, `rgba(${p.mistRgb}, 0.048)`);
+        mg0.addColorStop(1, `rgba(${p.mistRgb}, 0)`);
+        ctx.fillStyle = mg0;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      });
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
-      minorStreets.forEach(([x1, y1, x2, y2]) => {
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      });
-
-      // 4. 3D-shaded building footprints
-      buildings.forEach((b) => {
-        ctx.fillStyle = '#d2ddeb';
-        ctx.fillRect(b.x + b.tall * 0.55, b.y + b.tall * 0.65, b.w, b.h);
-        ctx.fillStyle = '#e5edf7';
-        ctx.fillRect(b.x, b.y, b.w, b.h);
-      });
-
-      // 5. Major Phnom Penh boulevards
-      majorRoads.forEach((r) => {
-        ctx.strokeStyle = '#c4d2e4';
-        ctx.lineWidth = r.w + 3;
-        drawPath(r.pts);
-        ctx.strokeStyle = r.trunk ? '#fff7d6' : '#ffffff';
-        ctx.lineWidth = r.w;
-        drawPath(r.pts);
-      });
-
-      [[90, -240, 22], [110, 205, 18]].forEach(([rx, ry, rad]) => {
-        ctx.beginPath();
-        ctx.arc(rx, ry, rad, 0, TAU);
-        ctx.fillStyle = '#d7ecd8';
+        ctx.arc(m0x, -70, 120, 0, TAU);
         ctx.fill();
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = '#c4d2e4';
-        ctx.stroke();
-        ctx.lineWidth = 5.5;
-        ctx.strokeStyle = '#fff7d6';
-        ctx.stroke();
-      });
 
-      // 6. Pulsing rain radar & flood-risk glows
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 0.0026);
-      const driftX = Math.sin(elapsed * 0.00025) * 35;
-      const driftY = Math.cos(elapsed * 0.00022) * 28;
-      [
-        { x: -135, y: -70, r: 46, color: 'rgba(245, 158, 11,' },
-        { x: -215, y: 70, r: 40, color: 'rgba(249, 115, 22,' },
-        { x: 230 + driftX * 0.3, y: -155 + driftY * 0.3, r: 44, color: 'rgba(59, 130, 246,' },
-        { x: -60 + driftX, y: 180 + driftY, r: 58, color: 'rgba(14, 165, 233,' },
-      ].forEach((z) => {
-        const g = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r + pulse * 14);
-        g.addColorStop(0, `${z.color} 0.28)`);
-        g.addColorStop(1, `${z.color} 0)`);
+        const mg1 = ctx.createRadialGradient(m1x, 75, 6, m1x, 75, 110);
+        mg1.addColorStop(0, `rgba(${p.mistRgb}, 0.048)`);
+        mg1.addColorStop(1, `rgba(${p.mistRgb}, 0)`);
+        ctx.fillStyle = mg1;
+        ctx.beginPath();
+        ctx.arc(m1x, 75, 110, 0, TAU);
+        ctx.fill();
+      }
+
+      // Green-season lotus & water lily clusters
+      const lotusClusters = isPortrait ? MOBILE_LOTUS_CLUSTERS : DESKTOP_LOTUS_CLUSTERS;
+      for (let i = 0; i < lotusClusters.length; i++) {
+        drawLotusCluster(ctx, lotusClusters[i], p, elapsed, reducedMotion);
+      }
+
+      // Gliding Pratib lantern boats & Bon Om Touk river craft
+      if (isPortrait) {
+        const boatNorm = reducedMotion ? 0.45 : elapsed / 24_000;
+        sampleLinearPathInto(MOBILE_BOAT_PATH, boatNorm, scratchPos);
+        drawRiverBoat(ctx, scratchPos.x, scratchPos.y, scratchPos.angle, true, p, glowPulse);
+      } else {
+        for (let i = 0; i < BOAT_PATHS.length; i++) {
+          const boat = BOAT_PATHS[i];
+          const boatNorm = reducedMotion ? boat.offset : elapsed / boat.period + boat.offset;
+          sampleLinearPathInto(boat.pts, boatNorm, scratchPos);
+          drawRiverBoat(ctx, scratchPos.x, scratchPos.y, scratchPos.angle, boat.lantern, p, glowPulse);
+        }
+      }
+
+      // 7. Monsoon storm cell drifting eastward + subtle radar sweep
+      if (!reducedMotion && stormActive > 0.01) {
+        const stormX = isPortrait ? lerp(-140, 120, storyT) : lerp(-260, 210, storyT);
+        const stormY = isPortrait ? 16 : -45;
+        const stormR = isPortrait ? 95 : 175;
+        const sg = ctx.createRadialGradient(stormX, stormY, 8, stormX, stormY, stormR);
+        sg.addColorStop(0, `${p.stormCloud}${0.12 * stormActive})`);
+        sg.addColorStop(0.55, `${p.stormCloud}${0.05 * stormActive})`);
+        sg.addColorStop(1, `${p.stormCloud}0)`);
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(stormX, stormY, stormR, 0, TAU);
+        ctx.fill();
+      }
+
+      if (!reducedMotion) {
+        const radarAngle = (elapsed * 0.00042) % TAU;
+        const radarR = 390;
+        if (cachedRadarTheme !== currentTheme || !cachedRadarGrad) {
+          const sweep = ctx.createRadialGradient(180, -20, 12, 180, -20, radarR);
+          sweep.addColorStop(0, `${p.radarBase}0.06)`);
+          sweep.addColorStop(0.7, `${p.radarBase}0.02)`);
+          sweep.addColorStop(1, `${p.radarBase}0)`);
+          cachedRadarGrad = sweep;
+          cachedRadarTheme = currentTheme;
+        }
+        ctx.fillStyle = cachedRadarGrad;
+        ctx.beginPath();
+        ctx.moveTo(180, -20);
+        ctx.arc(180, -20, radarR, radarAngle - 0.45, radarAngle);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 8. Blit cached static road network (district streets, major roads, roundabouts, bridge lamps)
+      if (!worldRoad.empty) {
+        ctx.drawImage(worldRoad.canvas, worldRoad.minX, worldRoad.minY, worldRoad.drawW, worldRoad.drawH);
+      }
+
+      // Rainy-season motorbike/tuk-tuk riders in colorful ponchos on dry avenues
+      if (!isPortrait) {
+        for (let i = 0; i < DRY_RIDERS.length; i++) {
+          const rider = DRY_RIDERS[i];
+          const rNorm = reducedMotion ? rider.offset : elapsed / rider.period + rider.offset;
+          sampleLinearPathInto(rider.pts, rNorm, scratchPos);
+          ctx.save();
+          ctx.translate(scratchPos.x, scratchPos.y);
+          ctx.rotate(scratchPos.angle);
+          ctx.fillStyle = p.headlight;
+          ctx.beginPath();
+          ctx.moveTo(2, 0);
+          ctx.lineTo(18, -5.5);
+          ctx.lineTo(18, 5.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = rider.poncho;
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.7, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 9. Muted amber flood basins (responding dynamically to the storm story arc)
+      const basins = isPortrait ? MOBILE_FLOOD_BASINS : DESKTOP_FLOOD_BASINS;
+      if (!isPortrait) {
+        ctx.font = '600 8.5px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+      }
+      for (let i = 0; i < basins.length; i++) {
+        const b = basins[i];
+        const breathe = reducedMotion ? 1 : 1 + 0.045 * Math.sin(elapsed * 0.0016 + b.phase);
+        const swell = b.primary ? floodSwell : lerp(0.9, 1.04, clamp01(floodSwell - 0.1));
+        const rx = b.rx * breathe * swell;
+        const ry = b.ry * breathe * swell;
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.scale(1, ry / rx);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+        g.addColorStop(0, p.floodCore);
+        g.addColorStop(0.62, p.floodMid);
+        g.addColorStop(1, p.floodEdge);
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r + pulse * 14, 0, TAU);
+        ctx.arc(0, 0, rx, 0, TAU);
         ctx.fill();
-      });
+        ctx.restore();
 
-      // 7. Animated glowing routes & moving riders
-      const dashOffset = -(elapsed * 0.045);
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 7.5;
-      drawPath(thirdRoute);
-      ctx.strokeStyle = 'rgba(99, 102, 241, 0.55)';
-      ctx.lineWidth = 4;
-      drawPath(thirdRoute);
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-      ctx.lineWidth = 8.5;
-      drawPath(altRoute);
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.72)';
-      ctx.lineWidth = 4.5;
-      drawPath(altRoute);
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-      ctx.lineWidth = 10.5;
-      drawPath(safeRoute);
-      ctx.strokeStyle = '#0063fc';
-      ctx.lineWidth = 5.5;
-      drawPath(safeRoute);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([12, 24]);
-      ctx.lineDashOffset = dashOffset;
-      drawPath(safeRoute);
-      ctx.setLineDash([]);
-
-      [
-        { pts: safeRoute, period: 16_000, offset: 0.0, color: '#0063fc' },
-        { pts: safeRoute, period: 16_000, offset: 0.52, color: '#0063fc' },
-        { pts: altRoute, period: 13_000, offset: 0.25, color: '#10b981' },
-      ].forEach((r) => {
-        const [rx, ry] = sampleRoutePt(r.pts, elapsed / r.period + r.offset);
-        ctx.beginPath();
-        ctx.arc(rx, ry, 12 + pulse * 5, 0, TAU);
-        ctx.fillStyle = r.color === '#0063fc' ? 'rgba(0, 99, 252, 0.20)' : 'rgba(16, 185, 129, 0.20)';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(rx, ry, 6, 0, TAU);
-        ctx.fillStyle = r.color;
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#ffffff';
+        drawSmoothContour(ctx, b.x, b.y, rx * 0.78, ry * 0.78, b.rot, 0.06, b.phase);
+        ctx.strokeStyle = p.floodDash;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([4, 5]);
         ctx.stroke();
-      });
+        ctx.setLineDash([]);
 
-      // 8. Counter-rotated OSM landmark labels
-      ctx.font = '600 11.5px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      landmarks.forEach((lm) => {
+        if (!reducedMotion) {
+          ctx.lineWidth = 1.0;
+          for (let oi = 0; oi < 2; oi++) {
+            const offset = oi * 0.5;
+            const rp = (elapsed * 0.00038 + b.phase * 0.15 + offset) % 1;
+            drawSmoothContour(ctx, b.x, b.y, rx * (0.28 + rp * 0.62), ry * (0.28 + rp * 0.62), b.rot, 0.05, b.phase);
+            ctx.strokeStyle = `${p.floodRipple}${(1 - rp) * 0.34})`;
+            ctx.stroke();
+          }
+        }
+
+        if (!isPortrait && b.maxCm) {
+          const cm = b.primary
+            ? reducedMotion
+              ? b.maxCm
+              : Math.round(lerp(10, b.maxCm, clamp01((floodSwell - 0.76) / 0.32)))
+            : b.maxCm;
+          ctx.fillStyle = p.floodMicro;
+          ctx.fillText(`${cm} cm`, b.x, b.y - (b.primary ? 11 : 0));
+        }
+      }
+
+      // 11. Beat 2: Flooded direct shortcut (pulses warning coral -> dims to dashed ghost)
+      const blockedSpline = isPortrait ? MOBILE_BLOCKED_SPLINE : DESKTOP_BLOCKED_SPLINE;
+      if (blockedAlpha > 0.01) {
         ctx.save();
-        ctx.translate(lm.x, lm.y);
-        ctx.rotate(-cam.angle);
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.strokeText(lm.name, 0, 0);
-        ctx.fillStyle = '#334663';
-        ctx.fillText(lm.name, 0, 0);
-        ctx.restore();
-      });
+        ctx.globalAlpha = blockedAlpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
 
-      // 9. Counter-rotated floating flood-depth pills
-      floodPins.forEach((pin) => {
+        if (blockedPulse > 0) {
+          ctx.strokeStyle = p.blockedGlow;
+          ctx.lineWidth = 8.5;
+          drawPolyline(ctx, blockedSpline);
+        }
+
+        ctx.strokeStyle = p.blockedCore;
+        ctx.lineWidth = blockedPulse > 0 ? 2.4 : 1.7;
+        ctx.setLineDash([5, 6]);
+        drawPolyline(ctx, blockedSpline);
+        ctx.setLineDash([]);
+
+        // Flood-block warning badge inside the primary Phsar Depo flood basin
+        const bx = isPortrait ? -62 : -135;
+        const by = isPortrait ? 32 : -62;
+        if (blockedPulse > 0 && !reducedMotion) {
+          const ringT = (elapsed * 0.0014) % 1;
+          ctx.beginPath();
+          ctx.arc(bx, by, 7 + ringT * 14, 0, TAU);
+          ctx.strokeStyle = p.blockedCore;
+          ctx.lineWidth = 1.4 * (1 - ringT);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(bx, by, 6.2, 0, TAU);
+        ctx.fillStyle = p.blockedBadgeBg;
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = p.blockedCore;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(bx - 2.3, by - 2.3);
+        ctx.lineTo(bx + 2.3, by + 2.3);
+        ctx.moveTo(bx + 2.3, by - 2.3);
+        ctx.lineTo(bx - 2.3, by + 2.3);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 12. Beat 3 & 4: Luminous Plov Chrok dry bypass (progressive draw + comet wake + start/end pins)
+      const spline = isPortrait ? MOBILE_SPLINE : DESKTOP_SPLINE;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Quiet baseline preview when route hasn't drawn yet
+      if (dryDraw < 1) {
         ctx.save();
-        ctx.translate(pin.x, pin.y - 18);
-        ctx.rotate(-cam.angle);
-        const bg = pin.kind === 'warn' ? '#fde3c4' : pin.kind === 'watch' ? '#fef3c7' : '#ffffff';
-        const fg = pin.kind === 'warn' ? '#7a3c06' : pin.kind === 'watch' ? '#92400e' : '#0f1b33';
-        const dot = pin.kind === 'warn' ? '#ea580c' : pin.kind === 'watch' ? '#f59e0b' : '#16a34a';
-        const pillW = 62;
-        const pillH = 24;
-        ctx.shadowColor = 'rgba(15, 27, 51, 0.16)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 3;
-        ctx.fillStyle = bg;
-        ctx.beginPath();
-        ctx.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, 12);
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
-
-        ctx.beginPath();
-        ctx.arc(-pillW / 2 + 12, 0, 4, 0, TAU);
-        ctx.fillStyle = dot;
-        ctx.fill();
-
-        ctx.font = '700 11px Inter, system-ui, sans-serif';
-        ctx.fillStyle = fg;
-        ctx.textAlign = 'left';
-        ctx.fillText(pin.text, -pillW / 2 + 21, 0.5);
+        ctx.globalAlpha = 0.14;
+        ctx.strokeStyle = p.routeCore;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 8]);
+        drawPolyline(ctx, spline);
         ctx.restore();
-      });
+      }
+
+      if (dryDraw > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = dryAlpha;
+
+        ctx.strokeStyle = p.routeGlow;
+        ctx.lineWidth = 12;
+        drawPartialSpline(ctx, spline, dryDraw);
+
+        ctx.strokeStyle = p.routeCore;
+        ctx.lineWidth = 3.6;
+        drawPartialSpline(ctx, spline, dryDraw);
+
+        ctx.strokeStyle = p.routeDash;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 16]);
+        ctx.lineDashOffset = reducedMotion ? 0 : -(elapsed * 0.036);
+        drawPartialSpline(ctx, spline, dryDraw);
+        ctx.setLineDash([]);
+
+        // Comet wake & leading beacon
+        if (dryBeaconT >= 0 && dryBeaconT <= 1) {
+          if (!reducedMotion) {
+            const wakeSteps = 22;
+            const wakeSpan = 0.18;
+            for (let i = 0; i < wakeSteps; i++) {
+              const f0 = i / wakeSteps;
+              const f1 = (i + 1) / wakeSteps;
+              const t0 = dryBeaconT - (1 - f0) * wakeSpan;
+              const t1 = dryBeaconT - (1 - f1) * wakeSpan;
+              if (t1 < 0) continue;
+              sampleSplineInto(spline, Math.max(0, t0), scratchPt0);
+              sampleSplineInto(spline, t1, scratchPt1);
+              const fade = f1 * f1;
+              ctx.strokeStyle = `rgba(${p.cometRgb}, ${fade * 0.90})`;
+              ctx.lineWidth = 2.4 + fade * 3.8;
+              ctx.beginPath();
+              ctx.moveTo(scratchPt0.x, scratchPt0.y);
+              ctx.lineTo(scratchPt1.x, scratchPt1.y);
+              ctx.stroke();
+            }
+          }
+
+          sampleSplineInto(spline, dryBeaconT, scratchBeacon);
+          const halo = ctx.createRadialGradient(scratchBeacon.x, scratchBeacon.y, 1, scratchBeacon.x, scratchBeacon.y, 17);
+          halo.addColorStop(0, `rgba(${p.cometRgb}, 0.88)`);
+          halo.addColorStop(0.5, `rgba(${p.cometRgb}, 0.28)`);
+          halo.addColorStop(1, `rgba(${p.cometRgb}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(scratchBeacon.x, scratchBeacon.y, 17, 0, TAU);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(scratchBeacon.x, scratchBeacon.y, 3.8, 0, TAU);
+          ctx.fillStyle = p.beaconCore;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Start pin (always anchored and clear)
+      const startPt = spline[0];
+      const startPulse = reducedMotion ? 0 : 0.5 + 0.5 * Math.sin(elapsed * 0.003);
+      ctx.beginPath();
+      ctx.arc(startPt.x, startPt.y, 7.5 + startPulse * 1.6, 0, TAU);
+      ctx.fillStyle = p.pinBg;
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = p.pinRing;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(startPt.x, startPt.y, 2.8, 0, TAU);
+      ctx.fillStyle = p.pinFill;
+      ctx.fill();
+
+      // Destination pin + emerald arrival sonar ring on Beat 3 completion
+      const endPt = spline[spline.length - 1];
+      if (arrivalBloom >= 0) {
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 7 + arrivalBloom * 22, 0, TAU);
+        ctx.strokeStyle = `rgba(${p.arrivalRing}, ${(1 - arrivalBloom) * 0.85})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      } else if (!reducedMotion) {
+        const sonar = (elapsed * 0.00055) % 1;
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 7 + sonar * 15, 0, TAU);
+        ctx.strokeStyle = `rgba(${p.cometRgb}, ${(1 - sonar) * 0.55})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(endPt.x, endPt.y, 6.8, 0, TAU);
+      ctx.fillStyle = p.pinFill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = p.beaconCore;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(endPt.x, endPt.y, 2.3, 0, TAU);
+      ctx.fillStyle = p.beaconCore;
+      ctx.fill();
+      ctx.restore();
+
+      // 9b, 10, 13. Blit cached static top layer (shelters, landmark silhouettes, static labels)
+      if (!worldTop.empty) {
+        ctx.drawImage(worldTop.canvas, worldTop.minX, worldTop.minY, worldTop.drawW, worldTop.drawH);
+      }
 
       ctx.restore();
 
-      // 10. Flat 1:1 overlay canvas for Tablet & Laptop zoom-in story scene
-      sctx.clearRect(0, 0, width, height);
-      if (isTabletOrLaptop && zoomBlend > 0.01) {
-        drawZoomStoryScene(sctx, elapsed, zoomBlend, sceneT);
-      }
+      // 14. Layered monsoon rain streaks (batched into 2 draw calls)
+      if (!reducedMotion) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = p.rain;
+        const activeCount = Math.min(RAIN_STREAKS.length, Math.round(30 * rainIntensity));
+        const spanW = width + 160;
+        const spanH = height + 160;
+        const speedFactor = 0.9 + 0.25 * stormActive;
+        const alphaBase = 0.85 + 0.25 * stormActive;
 
-      rafId = requestAnimationFrame(render);
+        for (let layer = 0; layer < 2; layer++) {
+          ctx.globalAlpha = (layer === 0 ? 0.62 : 1.0) * alphaBase;
+          ctx.beginPath();
+          for (let i = layer; i < activeCount; i += 2) {
+            const st = RAIN_STREAKS[i];
+            const speed = st.speed * speedFactor;
+            const rx = (((st.xSeed * spanW - elapsed * speed * 0.35) % spanW) + spanW) % spanW - 80;
+            const ry = ((st.ySeed * spanH + elapsed * speed) % spanH) - 80;
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx - st.len * 0.35, ry + st.len);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     };
 
-    rafId = requestAnimationFrame(render);
-    return () => {
+    drawOnceRef.current = () => {
+      if (!document.hidden && reducedMotion) drawFrame(performance.now());
+    };
+
+    const tick = (now: number) => {
+      if (document.hidden || disposed) {
+        rafId = 0;
+        return;
+      }
+      drawFrame(now);
+      if (!reducedMotion) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const startOrStop = () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      rafId = 0;
+      if (document.hidden || disposed) return;
+      if (reducedMotion) {
+        drawFrame(performance.now());
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const onResize = () => {
+      resize();
+      if (!document.hidden) drawFrame(performance.now());
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' || width < 768) return;
+      targetPx = ((event.clientX / Math.max(1, width)) - 0.5) * -24;
+      targetPy = ((event.clientY / Math.max(1, height)) - 0.5) * -16;
+    };
+
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      reducedMotion = event.matches;
+      startOrStop();
+    };
+
+    startOrStop();
+    document.addEventListener('visibilitychange', startOrStop);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    motionQuery.addEventListener('change', onMotionChange);
+    document.fonts?.ready?.then(() => {
+      if (disposed) return;
+      invalidateStaticCache();
+      if (!document.hidden && reducedMotion) drawFrame(performance.now());
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      drawOnceRef.current = null;
+      document.removeEventListener('visibilitychange', startOrStop);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointermove', onPointerMove);
+      motionQuery.removeEventListener('change', onMotionChange);
+      bgCanvas.width = 0;
+      bgCanvas.height = 0;
+      worldUnder.canvas.width = 0;
+      worldUnder.canvas.height = 0;
+      worldRoad.canvas.width = 0;
+      worldRoad.canvas.height = 0;
+      worldTop.canvas.width = 0;
+      worldTop.canvas.height = 0;
     };
   }, []);
 
-  const caption = STORY_CAPTIONS[captionIdx];
-
   return (
     <div className="m-bg" aria-hidden="true">
-      <div className="m-bg-stage">
-        <canvas ref={canvasRef} className="m-bg-canvas" />
-      </div>
+      <canvas ref={canvasRef} className="m-bg-canvas" />
       <div className="m-bg-tint" />
-      <canvas ref={storyCanvasRef} className="m-story-canvas" />
-      <div className="m-story-pill" key={captionIdx}>
-        <span className={`m-story-badge ${caption.kind}`}>{caption.badge}</span>
-        <div className="m-story-copy">
-          <strong>{caption.km}</strong>
-          <span>{caption.en}</span>
-        </div>
-      </div>
-      <div className="m-orb blue" />
-      <div className="m-orb teal" />
     </div>
   );
 }

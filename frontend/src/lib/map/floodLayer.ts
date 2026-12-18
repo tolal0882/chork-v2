@@ -85,11 +85,30 @@ function bearingsForSpot(spot: FloodSpot, index: number): { mainBear: number; cr
   return { mainBear, crossBear: (mainBear + 90) % 180 };
 }
 
+const EMPTY_FC: GeoJSON.FeatureCollection = emptyFeatureCollection();
+const RIPPLE_STEPS = 24;
+const RIPPLE_OPACITIES = Array.from({ length: RIPPLE_STEPS }, (_, i) => 0.24 + 0.16 * Math.sin((i / RIPPLE_STEPS) * Math.PI * 2));
+
+interface FloodMapState {
+  visible?: boolean;
+  dataKey?: string;
+  hasRipples: boolean;
+  polygonCache: Map<string, [number, number][]>;
+}
+
+const floodStateByMap = new WeakMap<MapLibreMap, FloodMapState>();
+
 let rippleTimer: number | null = null;
 let rippleMap: MapLibreMap | null = null;
+let rippleWantedMap: MapLibreMap | null = null;
 let ripplePhase = 0;
+let visibilityBound = false;
 
-export function stopRippleAnimation(): void {
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function clearRippleTimer(): void {
   if (rippleTimer !== null) {
     window.clearInterval(rippleTimer);
     rippleTimer = null;
@@ -97,31 +116,80 @@ export function stopRippleAnimation(): void {
   rippleMap = null;
 }
 
-function startRippleAnimation(map: MapLibreMap): void {
+function onVisibilityChange(): void {
+  if (typeof document === 'undefined') return;
+  if (document.hidden) {
+    clearRippleTimer();
+  } else if (rippleWantedMap) {
+    startRippleTimer(rippleWantedMap);
+  }
+}
+
+function bindVisibilityListener(): void {
+  if (visibilityBound || typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  visibilityBound = true;
+}
+
+function unbindVisibilityListener(): void {
+  if (!visibilityBound || typeof document === 'undefined') return;
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  visibilityBound = false;
+}
+
+function startRippleTimer(map: MapLibreMap): void {
   if (rippleTimer !== null && rippleMap === map) return;
-  stopRippleAnimation();
-  if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  clearRippleTimer();
+  if (prefersReducedMotion()) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
   rippleMap = map;
   rippleTimer = window.setInterval(() => {
-    if (rippleMap !== map) return;
+    if (rippleMap !== map || (typeof document !== 'undefined' && document.hidden)) return;
     try {
       if (!map.getLayer('chrok-flood-ripple')) return;
-      if (map.getLayoutProperty('chrok-flood-ripple', 'visibility') === 'none') return;
-      ripplePhase = (ripplePhase + 1) % 24;
-      const pulse = 0.24 + 0.16 * Math.sin((ripplePhase / 24) * Math.PI * 2);
-      map.setPaintProperty('chrok-flood-ripple', 'line-opacity', pulse);
+      ripplePhase = (ripplePhase + 1) % RIPPLE_STEPS;
+      map.setPaintProperty('chrok-flood-ripple', 'line-opacity', RIPPLE_OPACITIES[ripplePhase]);
     } catch {
       /* map may be destroyed or mid-style swap */
     }
   }, 160);
 }
 
+export function stopRippleAnimation(): void {
+  rippleWantedMap = null;
+  clearRippleTimer();
+  unbindVisibilityListener();
+}
+
+function startRippleAnimation(map: MapLibreMap): void {
+  if (prefersReducedMotion()) return;
+  rippleWantedMap = map;
+  bindVisibilityListener();
+  startRippleTimer(map);
+}
+
 export function ensureFloodLayers(map: MapLibreMap): void {
-  if (!map.getSource('chrok-flood')) map.addSource('chrok-flood', { type: 'geojson', data: emptyFeatureCollection() });
-  if (!map.getSource('chrok-flood-ripples')) map.addSource('chrok-flood-ripples', { type: 'geojson', data: emptyFeatureCollection() });
+  const hadFlood = Boolean(map.getSource('chrok-flood'));
+  const hadRipples = Boolean(map.getSource('chrok-flood-ripples'));
+  if (!hadFlood) map.addSource('chrok-flood', { type: 'geojson', data: EMPTY_FC });
+  if (!hadRipples) map.addSource('chrok-flood-ripples', { type: 'geojson', data: EMPTY_FC });
+  if (!hadFlood || !hadRipples) {
+    const existing = floodStateByMap.get(map);
+    if (existing) {
+      existing.dataKey = undefined;
+      existing.visible = undefined;
+      existing.hasRipples = false;
+    }
+  }
+
+  const needFill = !map.getLayer('chrok-flood-fill');
+  const needLine = !map.getLayer('chrok-flood-line');
+  const needRipple = !map.getLayer('chrok-flood-ripple');
+  if (!needFill && !needLine && !needRipple) return;
+
   const before = labelAnchorId(map);
 
-  if (!map.getLayer('chrok-flood-fill')) {
+  if (needFill) {
     map.addLayer(
       {
         id: 'chrok-flood-fill',
@@ -136,7 +204,7 @@ export function ensureFloodLayers(map: MapLibreMap): void {
       before,
     );
   }
-  if (!map.getLayer('chrok-flood-line')) {
+  if (needLine) {
     map.addLayer(
       {
         id: 'chrok-flood-line',
@@ -152,7 +220,7 @@ export function ensureFloodLayers(map: MapLibreMap): void {
       before,
     );
   }
-  if (!map.getLayer('chrok-flood-ripple')) {
+  if (needRipple) {
     map.addLayer(
       {
         id: 'chrok-flood-ripple',
@@ -169,7 +237,6 @@ export function ensureFloodLayers(map: MapLibreMap): void {
       before,
     );
   }
-  startRippleAnimation(map);
 }
 
 interface FloodUpdate {
@@ -180,16 +247,71 @@ interface FloodUpdate {
   selectedIndex: number;
 }
 
+const FLOOD_LAYER_IDS = ['chrok-flood-fill', 'chrok-flood-line', 'chrok-flood-ripple'] as const;
+
+function getOrCreateFloodState(map: MapLibreMap): FloodMapState {
+  let state = floodStateByMap.get(map);
+  if (!state) {
+    state = { hasRipples: false, polygonCache: new Map() };
+    floodStateByMap.set(map, state);
+  }
+  return state;
+}
+
+function cachedCorridor(
+  cache: Map<string, [number, number][]>,
+  center: LatLng,
+  bearingDeg: number,
+  halfLenM: number,
+  halfWidthM: number,
+  seed: number,
+): [number, number][] {
+  const key = `${center[0]},${center[1]},${bearingDeg},${halfLenM},${halfWidthM},${seed}`;
+  let ring = cache.get(key);
+  if (!ring) {
+    if (cache.size > 200) cache.clear();
+    ring = corridorPolygon(center, bearingDeg, halfLenM, halfWidthM, seed);
+    cache.set(key, ring);
+  }
+  return ring;
+}
+
+function setFloodLayerVisibility(map: MapLibreMap, visible: boolean): void {
+  const visibility = visible ? 'visible' : 'none';
+  for (let i = 0; i < FLOOD_LAYER_IDS.length; i += 1) {
+    const id = FLOOD_LAYER_IDS[i];
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
+  }
+}
+
 export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex }: FloodUpdate): void {
   const source = map.getSource('chrok-flood') as GeoJSONSource | undefined;
   const rippleSource = map.getSource('chrok-flood-ripples') as GeoJSONSource | undefined;
   if (!source) return;
 
-  const features: GeoJSON.Feature[] = [];
-  const ripples: GeoJSON.Feature[] = [];
+  const state = getOrCreateFloodState(map);
 
-  if (show) {
-    spots.forEach((spot, index) => {
+  if (!show) {
+    if (rippleWantedMap === map) stopRippleAnimation();
+    if (state.visible === false && map.getLayer('chrok-flood-fill')) return;
+    setFloodLayerVisibility(map, false);
+    state.visible = false;
+    return;
+  }
+
+  let spotsKey = `${step}:`;
+  for (let i = 0; i < spots.length; i += 1) {
+    const spot = spots[i];
+    spotsKey += `${spot.p[0]},${spot.p[1]},${spot.d[step] ?? 0};`;
+  }
+  const dataKey = `${spotsKey}|${selectedIndex}`;
+
+  if (state.dataKey !== dataKey) {
+    const features: GeoJSON.Feature[] = [];
+    const ripples: GeoJSON.Feature[] = [];
+
+    for (let index = 0; index < spots.length; index += 1) {
+      const spot = spots[index];
       const depth = spot.d[step] ?? 0;
       const selected = selectedIndex === index;
       const { mainBear, crossBear } = bearingsForSpot(spot, index);
@@ -209,7 +331,10 @@ export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex
       // Outer street-following flood pool (main boulevard + cross street)
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [corridorPolygon(spot.p, mainBear, mainLen, mainWid, index * 1.7)] },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [cachedCorridor(state.polygonCache, spot.p, mainBear, mainLen, mainWid, index * 1.7)],
+        },
         properties: {
           color: outer,
           edgeColor: selected ? crest : outer,
@@ -220,7 +345,10 @@ export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex
       });
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [corridorPolygon(spot.p, crossBear, crossLen, crossWid, index * 2.3 + 1)] },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [cachedCorridor(state.polygonCache, spot.p, crossBear, crossLen, crossWid, index * 2.3 + 1)],
+        },
         properties: {
           color: outer,
           edgeColor: outer,
@@ -234,7 +362,10 @@ export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex
       if (depth >= 6) {
         features.push({
           type: 'Feature',
-          geometry: { type: 'Polygon', coordinates: [corridorPolygon(spot.p, mainBear, mainLen * 0.66, mainWid * 0.54, index * 3.1)] },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [cachedCorridor(state.polygonCache, spot.p, mainBear, mainLen * 0.66, mainWid * 0.54, index * 3.1)],
+          },
           properties: {
             color: core,
             edgeColor: crest,
@@ -261,13 +392,22 @@ export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex
           properties: { crest },
         });
       }
-    });
+    }
+
+    source.setData({ type: 'FeatureCollection', features });
+    rippleSource?.setData({ type: 'FeatureCollection', features: ripples });
+    state.dataKey = dataKey;
+    state.hasRipples = ripples.length > 0;
   }
 
-  source.setData({ type: 'FeatureCollection', features });
-  rippleSource?.setData({ type: 'FeatureCollection', features: ripples });
-  const visibility = show ? 'visible' : 'none';
-  ['chrok-flood-fill', 'chrok-flood-line', 'chrok-flood-ripple'].forEach((id) => {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
-  });
+  if (state.visible !== true) {
+    setFloodLayerVisibility(map, true);
+    state.visible = true;
+  }
+
+  if (state.hasRipples) {
+    startRippleAnimation(map);
+  } else if (rippleWantedMap === map) {
+    stopRippleAnimation();
+  }
 }

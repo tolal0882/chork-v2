@@ -10,7 +10,7 @@ export const en = {search:'Search Phnom Penh',whereTo:'Where to?',chooseDestinat
   gpsUnsupported:'GPS is not supported on this browser.',gpsActive:(m: number)=>`Live GPS active (±${m}m)`,gpsOutside:'GPS located outside Cambodia · showing Phnom Penh',gpsDenied:'Location blocked — allow Location in browser Settings, then tap Locate.',gpsRetry:'Unable to lock GPS right now — tap Locate to retry.',offRoute:'Off route · recalculating new path…',
   turns:{straight:'Continue straight',left:'Turn left',right:'Turn right',slleft:'Keep slight left',slright:'Keep slight right',uturn:'Make a U-turn'},turnArrive:'Arrive at',
   open:'Open 24h',type:{M:'Mall · covered parking',P:'Petrol station · canopy',K:'Market · covered arcade',p:'Place',s:'Flood hotspot'},
-  forecast:'Waterline gauge',nearRisk:'Nearby streets',demo:'Demo · simulated forecasts and places',install:'Install Chrok on this phone',
+  forecast:'Waterline gauge',nearRisk:'Nearby streets',demo:'Demo · simulated forecasts and places',
   waterAhead:'Water ahead',dryStretch:'Dry stretch · Plov Chrok',plovChrok:'Plov Chrok',
   gaugeMarks:{moto:['Hub','Exhaust','Seat'],car:['Sill','Intake','Hood'],tuk:['Axle','Step','Bench'],walk:['Ankle','Knee','Waist']},
   rainLevel:['Light','Building','Heavy','Downpour','Peak'],

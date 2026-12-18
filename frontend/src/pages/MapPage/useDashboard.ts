@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { stormMessage } from '../../components/stormMessage';
 import { clockText, copyFor, formatDistance, nameOf as nameInLanguage } from '../../i18n';
 import { distanceMeters, distanceToPathMeters, pathOf } from '../../lib/geometry';
 import { createMapController, type MapController } from '../../lib/map/mapController';
 import type { MapStyleId } from '../../lib/map/customStyle';
 import { getPreference, setPreference } from '../../lib/platform/preferences';
-import { canInstall, promptInstall, subscribeInstall } from '../../lib/platform/pwa';
 import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
-import { fetchFloodSpots, fetchRainNowcast, planLiveRoute, trackUserAction } from '../../services/apiClient';
+import { fetchFloodSpots, fetchRainNowcast, planLiveRoute, startVisibilityPolling, trackUserAction } from '../../services/apiClient';
 import { setLiveWeather } from '../../lib/map/constants';
 import { HOME, LIVE_HEADING, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, setLiveMotion, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
@@ -19,7 +18,7 @@ import { useToast } from '../../hooks/useToast';
 import { useViewport } from '../../hooks/useViewport';
 import type { Lang, LatLng, LayerName, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel, View } from '../../types';
 import { createInitialState, reducer } from './state';
-import type { ViewContextValue } from './ViewContext';
+import type { LocaleContextValue, ViewContextValue } from './ViewContext';
 
 const DEFAULT_TARGET: Ref = { kind: 'p', i: 1 };
 
@@ -66,14 +65,18 @@ export function useDashboard() {
   const routeDebounceRef = useRef<number | null>(null);
   const routeHoldTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
-  const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
+  const [homeRev, setHomeRev] = useState(0);
+  const [floodRev, setFloodRev] = useState(0);
 
-  const copy = copyFor(state.lang);
+  const copy = useMemo(() => copyFor(state.lang), [state.lang]);
   const nameOf = useCallback((record: PlaceRecord) => nameInLanguage(stateRef.current.lang, record), []);
   const toast = useToast();
   const theme = useTheme();
+  const { toggle: toggleThemeAction, setMode: setThemeModeAction } = theme;
   const mapStyle = useMapStyle();
+  const { setStyle: setMapStyleAction } = mapStyle;
   const liquidGlass = useLiquidGlass();
+  const { setLevel: setGlassLevelAction, toggle: toggleGlassAction } = liquidGlass;
   const themeRef = useRef(theme.theme);
   themeRef.current = theme.theme;
   const mapStyleRef = useRef(mapStyle.style);
@@ -85,7 +88,8 @@ export function useDashboard() {
   );
 
   const toggleDrawerRef = useRef<() => void>(() => {});
-  const sheet = useBottomSheet({ appRef, wide: viewport.wide, view: state.view, onToggleDrawer: () => toggleDrawerRef.current() });
+  const onToggleDrawerStable = useCallback(() => toggleDrawerRef.current(), []);
+  const sheet = useBottomSheet({ appRef, wide: viewport.wide, view: state.view, onToggleDrawer: onToggleDrawerStable });
 
   const map = () => mapController.current;
   /** Camera moves wait for React to commit, so they measure the new layout. */
@@ -167,21 +171,28 @@ export function useDashboard() {
       });
       fetchFloodSpots().then((remote) => {
         if (!active || !remote?.length) return;
+        let changed = false;
         remote.forEach((item, idx) => {
           if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length >= 4) {
             const vals = item.depths_cm.slice(0, 5);
             while (vals.length < 5) vals.push(vals[vals.length - 1] ?? 0);
-            if (Math.max(...vals) > 0) spots[idx].d = vals;
+            if (Math.max(...vals) > 0) {
+              const prev = spots[idx].d;
+              if (prev.length !== vals.length || vals.some((v, i) => prev[i] !== v)) {
+                spots[idx].d = vals;
+                changed = true;
+              }
+            }
           }
         });
+        if (changed) setFloodRev((r) => r + 1);
         map()?.draw();
       });
     };
-    refreshLive();
-    const timer = window.setInterval(refreshLive, 15_000);
+    const stopPolling = startVisibilityPolling(refreshLive, 15_000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, []);
 
@@ -297,6 +308,7 @@ export function useDashboard() {
         // Suppress stopped-at-red-light GPS drift jitter when speed < 1.2 m/s
         if (firstFix || forceCenter || speedMps >= 1.2 || driftFromHome >= jitterFloor) {
           setHomeLocation([lat, lng]);
+          setHomeRev((r) => r + 1);
         }
 
         if (typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading) && speedMps >= 1.5) {
@@ -558,21 +570,30 @@ export function useDashboard() {
   }, [viewport.appHeight]);
 
   /* ---------- view context for panels ---------- */
-  const viewContext: ViewContextValue = useMemo(
+  const localeContext: LocaleContextValue = useMemo(
     () => ({
       lang: state.lang,
       copy,
-      step: state.T,
-      mode: state.mode,
       resolve: resolveRecord,
       nameOf,
       distance: (record) => formatDistance(state.lang, distanceMeters(HOME, record.p)),
       formatMeters: (meters) => formatDistance(state.lang, meters),
       clock: (minutes) => clockText(state.lang, minutes),
+      homeRev,
+      floodRev,
+    }),
+    [state.lang, copy, nameOf, homeRev, floodRev],
+  );
+
+  const viewContext: ViewContextValue = useMemo(
+    () => ({
+      ...localeContext,
+      step: state.T,
+      mode: state.mode,
       eta: (route, kind, mode = state.mode) => routeService.eta(route, kind, state.T, mode),
       maxWater: (route, kind) => routeService.maxWater(route, kind, state.T),
     }),
-    [state.lang, state.T, state.mode, copy, nameOf, routeService],
+    [localeContext, state.T, state.mode, routeService],
   );
 
   /* ---------- commands ---------- */
@@ -611,6 +632,7 @@ export function useDashboard() {
           if (isInPhnomPenh(lat, lng)) {
             hasLiveGpsRef.current = true;
             setHomeLocation([lat, lng]);
+            setHomeRev((r) => r + 1);
             setGpsStatus('active');
             setLocationPromptOpen(false);
             map()?.draw();
@@ -773,373 +795,426 @@ export function useDashboard() {
   };
   scheduleLiveRouteRef.current = scheduleLiveRoute;
 
-  const commands = {
-    openPlace(ref: Ref) {
-      routeReqRef.current++;
-      if (routeDebounceRef.current !== null) {
-        window.clearTimeout(routeDebounceRef.current);
-        routeDebounceRef.current = null;
-      }
-      if (routeHoldTimerRef.current !== null) {
-        window.clearTimeout(routeHoldTimerRef.current);
-        routeHoldTimerRef.current = null;
-      }
-      setRouteLoading(false);
-      setStartingNav(false);
-      const rec = resolveRecord(ref);
-      trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
-      dispatch({ type: 'openPlace', ref, wide: wideNow() });
-      afterCommit(() => {
-        requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('place', 1));
+  const liquidGlassEnabledRef = useRef(liquidGlass.enabled);
+  liquidGlassEnabledRef.current = liquidGlass.enabled;
+  const scheduleLiveRouteFnRef = useRef(scheduleLiveRoute);
+  scheduleLiveRouteFnRef.current = scheduleLiveRoute;
+  const ensureLiveOriginRef = useRef(ensureLiveOrigin);
+  ensureLiveOriginRef.current = ensureLiveOrigin;
+  const mergeLiveRouteRef = useRef(mergeLiveRoute);
+  mergeLiveRouteRef.current = mergeLiveRoute;
+
+  const commands = useMemo(
+    () => ({
+      openPlace(ref: Ref) {
+        routeReqRef.current++;
+        if (routeDebounceRef.current !== null) {
+          window.clearTimeout(routeDebounceRef.current);
+          routeDebounceRef.current = null;
+        }
+        if (routeHoldTimerRef.current !== null) {
+          window.clearTimeout(routeHoldTimerRef.current);
+          routeHoldTimerRef.current = null;
+        }
+        setRouteLoading(false);
+        setStartingNav(false);
+        const rec = resolveRecord(ref);
+        trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
+        dispatch({ type: 'openPlace', ref, wide: viewport.isWide() });
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('place')[1]);
+          });
+          map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1);
         });
-        map()?.flyTo(rec.p, ref.kind === 's' ? 0.8 : 1);
-      });
-    },
+      },
 
-    focusLocation(latLng: LatLng) {
-      trackUserAction('focus_flood_zone', {}, latLng);
-      if (!wideNow()) sheet.setHeight(snap('explore', 0));
-      map()?.flyTo(latLng, 0.8);
-    },
+      focusLocation(latLng: LatLng) {
+        trackUserAction('focus_flood_zone', {}, latLng);
+        if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('explore')[0]);
+        map()?.flyTo(latLng, 0.8);
+      },
 
-    /** Returns the new route, or null when the destination is where you already are. */
-    openDirections(target?: Ref): RouteModel | null {
-      const ref = target ?? stateRef.current.cur ?? DEFAULT_TARGET;
-      const destRec = resolveRecord(ref);
-      if (distanceMeters(HOME, destRec.p) < 60) {
-        toast.show(copy.yourLoc);
-        return null;
-      }
-      trackUserAction(
-        'plan_route',
-        { dest: destRec.n, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto', step: stateRef.current.T },
-        destRec.p,
-      );
-      setStartingNav(false);
-      const route: RouteModel = { ...routeService.buildRoute(ref), placeholder: true };
-      dispatch({ type: 'openDirections', ref, route, wide: wideNow() });
-      /* Fit tightly to DirectionsPanel content after React lays out #top + #pane so there is zero blank space. */
-      afterCommit(() => {
-        requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('dir', 1));
+      /** Returns the new route, or null when the destination is where you already are. */
+      openDirections(target?: Ref): RouteModel | null {
+        const ref = target ?? stateRef.current.cur ?? DEFAULT_TARGET;
+        const destRec = resolveRecord(ref);
+        const t = copyFor(stateRef.current.lang);
+        if (distanceMeters(HOME, destRec.p) < 60) {
+          showToast(t.yourLoc);
+          return null;
+        }
+        trackUserAction(
+          'plan_route',
+          { dest: destRec.n, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto', step: stateRef.current.T },
+          destRec.p,
+        );
+        setStartingNav(false);
+        const route: RouteModel = { ...routeService.buildRoute(ref), placeholder: true };
+        dispatch({ type: 'openDirections', ref, route, wide: viewport.isWide() });
+        /* Fit tightly to DirectionsPanel content after React lays out #top + #pane so there is zero blank space. */
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('dir')[1]);
+          });
         });
-      });
-      scheduleLiveRoute(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 0, refit: true });
-      return route;
-    },
+        scheduleLiveRouteFnRef.current(ref, route, stateRef.current.mode, stateRef.current.T, { holdMs: 0, refit: true });
+        return route;
+      },
 
-    startNavigation(route: RouteModel | null = stateRef.current.R, kind: RouteKind = stateRef.current.sel) {
-      /* The navigation view has nothing but the map and its own Exit button, so a
-         missing map (MapLibre/WebGL failed to start) would trap the user: refuse
-         to start and keep the directions controls on screen. */
-      if (!map()?.init()) {
-        toast.show(copy.mapUnavailable);
-        return;
-      }
-      if (!route || route.placeholder) return;
-      if (gpsStatusRef.current !== 'active') startGpsWatch(false);
-      startCompassWatch();
-      trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
-      nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
-      dispatch({ type: 'startNavigation' });
-      afterCommit(() => map()?.beginNavigation());
-    },
+      openDefaultDirections() {
+        commandsRef.current.openDirections();
+      },
 
-    startFromPlace() {
-      const ref = stateRef.current.cur ?? DEFAULT_TARGET;
-      const destRec = resolveRecord(ref);
-      if (distanceMeters(HOME, destRec.p) < 60) {
-        toast.show(copy.yourLoc);
-        return;
-      }
-      if (!map()?.init()) {
-        toast.show(copy.mapUnavailable);
-        return;
-      }
-      /* Request compass permission synchronously inside the user tap gesture (required on iOS Safari). */
-      startCompassWatch();
-      if (routeDebounceRef.current !== null) {
-        window.clearTimeout(routeDebounceRef.current);
-        routeDebounceRef.current = null;
-      }
-      const reqId = ++routeReqRef.current;
-      const modeIndex = stateRef.current.mode;
-      const stepIndex = stateRef.current.T;
-      const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[modeIndex] ?? 'moto';
-      const baseRoute = routeService.buildRoute(ref);
-      setStartingNav(true);
-      trackUserAction('plan_route', { dest: destRec.n, vehicle, step: stepIndex }, destRec.p);
-      ensureLiveOrigin().then((origin) => {
-        if (!mountedRef.current || reqId !== routeReqRef.current) return;
-        planLiveRoute({
-          origin_lat: origin[0],
-          origin_lng: origin[1],
-          dest_lat: destRec.p[0],
-          dest_lng: destRec.p[1],
-          vehicle,
-          step: stepIndex,
-        }).then((liveOptions) => {
+      startNavigation(route: RouteModel | null = stateRef.current.R, kind: RouteKind = stateRef.current.sel) {
+        /* The navigation view has nothing but the map and its own Exit button, so a
+           missing map (MapLibre/WebGL failed to start) would trap the user: refuse
+           to start and keep the directions controls on screen. */
+        if (!map()?.init()) {
+          showToast(copyFor(stateRef.current.lang).mapUnavailable);
+          return;
+        }
+        if (!route || route.placeholder) return;
+        if (gpsStatusRef.current !== 'active') startGpsWatch(false);
+        startCompassWatch();
+        trackUserAction('start_navigation', { route_kind: kind, vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[stateRef.current.mode] ?? 'moto' }, HOME);
+        nav.current = { path: pathOf(route[kind]), progress: 0, arrived: false };
+        dispatch({ type: 'startNavigation' });
+        afterCommit(() => map()?.beginNavigation());
+      },
+
+      startCurrentNavigation() {
+        commandsRef.current.startNavigation();
+      },
+
+      startFromPlace() {
+        const ref = stateRef.current.cur ?? DEFAULT_TARGET;
+        const destRec = resolveRecord(ref);
+        const t = copyFor(stateRef.current.lang);
+        if (distanceMeters(HOME, destRec.p) < 60) {
+          showToast(t.yourLoc);
+          return;
+        }
+        if (!map()?.init()) {
+          showToast(t.mapUnavailable);
+          return;
+        }
+        /* Request compass permission synchronously inside the user tap gesture (required on iOS Safari). */
+        startCompassWatch();
+        if (routeDebounceRef.current !== null) {
+          window.clearTimeout(routeDebounceRef.current);
+          routeDebounceRef.current = null;
+        }
+        const reqId = ++routeReqRef.current;
+        const modeIndex = stateRef.current.mode;
+        const stepIndex = stateRef.current.T;
+        const vehicle = (['moto', 'car', 'tuk', 'walk'] as const)[modeIndex] ?? 'moto';
+        const baseRoute = routeService.buildRoute(ref);
+        setStartingNav(true);
+        trackUserAction('plan_route', { dest: destRec.n, vehicle, step: stepIndex }, destRec.p);
+        ensureLiveOriginRef.current().then((origin) => {
           if (!mountedRef.current || reqId !== routeReqRef.current) return;
-          setStartingNav(false);
-          const finalRoute = mergeLiveRoute(baseRoute, liveOptions, origin, destRec.p, modeIndex, stepIndex);
-          const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
-            ? 'dry'
-            : (finalRoute.availableKinds[0] ?? 'dry');
-          dispatch({ type: 'openDirections', ref, route: finalRoute, sel: initialKind, wide: wideNow() });
-          commandsRef.current.startNavigation(finalRoute, initialKind);
-        });
-      });
-    },
-
-    exitNavigation() {
-      nav.current = { path: null, progress: 0, arrived: false };
-      dispatch({ type: 'exitNavigation', wide: wideNow() });
-      afterCommit(() => {
-        requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('dir', 1));
-        });
-        map()?.flyRoute(stateRef.current.R);
-      });
-    },
-
-    back() {
-      routeReqRef.current++;
-      if (routeDebounceRef.current !== null) {
-        window.clearTimeout(routeDebounceRef.current);
-        routeDebounceRef.current = null;
-      }
-      if (routeHoldTimerRef.current !== null) {
-        window.clearTimeout(routeHoldTimerRef.current);
-        routeHoldTimerRef.current = null;
-      }
-      setRouteLoading(false);
-      setStartingNav(false);
-      const { view, cur, searchPurpose, searchReturn, R } = stateRef.current;
-      if (view === 'nav') {
-        commands.exitNavigation();
-        return;
-      }
-      dispatch({ type: 'back', wide: wideNow() });
-      if (view === 'search' && searchPurpose === 'destination' && searchReturn === 'dir' && cur && R) {
-        afterCommit(() => {
-          requestAnimationFrame(() => {
-            if (!wideNow()) sheet.setHeight(snap('dir', 1));
-          });
-          map()?.flyRoute(R);
-        });
-        return;
-      }
-      if (view === 'dir' && cur && cur.kind !== 'p') {
-        afterCommit(() => {
-          requestAnimationFrame(() => {
-            if (!wideNow()) sheet.setHeight(snap('place', 1));
+          planLiveRoute({
+            origin_lat: origin[0],
+            origin_lng: origin[1],
+            dest_lat: destRec.p[0],
+            dest_lng: destRec.p[1],
+            vehicle,
+            step: stepIndex,
+          }).then((liveOptions) => {
+            if (!mountedRef.current || reqId !== routeReqRef.current) return;
+            setStartingNav(false);
+            const finalRoute = mergeLiveRouteRef.current(baseRoute, liveOptions, origin, destRec.p, modeIndex, stepIndex);
+            const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
+              ? 'dry'
+              : (finalRoute.availableKinds[0] ?? 'dry');
+            dispatch({ type: 'openDirections', ref, route: finalRoute, sel: initialKind, wide: viewport.isWide() });
+            commandsRef.current.startNavigation(finalRoute, initialKind);
           });
         });
-        return;
-      }
-      afterCommit(() => {
-        requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('explore', 0));
+      },
+
+      exitNavigation() {
+        nav.current = { path: null, progress: 0, arrived: false };
+        dispatch({ type: 'exitNavigation', wide: viewport.isWide() });
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('dir')[1]);
+          });
+          map()?.flyRoute(stateRef.current.R);
         });
-        map()?.home();
-      });
-    },
+      },
 
-    openSearch() {
-      if (stateRef.current.view === 'nav') return;
-      dispatch({ type: 'enterSearch', purpose: 'place', returnTo: 'explore' });
-      setFocusSearchTick((tick) => tick + 1);
-    },
+      back() {
+        routeReqRef.current++;
+        if (routeDebounceRef.current !== null) {
+          window.clearTimeout(routeDebounceRef.current);
+          routeDebounceRef.current = null;
+        }
+        if (routeHoldTimerRef.current !== null) {
+          window.clearTimeout(routeHoldTimerRef.current);
+          routeHoldTimerRef.current = null;
+        }
+        setRouteLoading(false);
+        setStartingNav(false);
+        const { view, cur, searchPurpose, searchReturn, R } = stateRef.current;
+        if (view === 'nav') {
+          commandsRef.current.exitNavigation();
+          return;
+        }
+        dispatch({ type: 'back', wide: viewport.isWide() });
+        if (view === 'search' && searchPurpose === 'destination' && searchReturn === 'dir' && cur && R) {
+          afterCommit(() => {
+            requestAnimationFrame(() => {
+              if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('dir')[1]);
+            });
+            map()?.flyRoute(R);
+          });
+          return;
+        }
+        if (view === 'dir' && cur && cur.kind !== 'p') {
+          afterCommit(() => {
+            requestAnimationFrame(() => {
+              if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('place')[1]);
+            });
+          });
+          return;
+        }
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('explore')[0]);
+          });
+          map()?.home();
+        });
+      },
 
-    openDestinationSearch() {
-      const returnTo = stateRef.current.view === 'dir' ? 'dir' : 'explore';
-      dispatch({ type: 'enterSearch', purpose: 'destination', returnTo });
-      setFocusSearchTick((tick) => tick + 1);
-    },
-
-    setQuery: (query: string) => dispatch({ type: 'setQuery', query }),
-
-    searchFocused() {
-      if (stateRef.current.view !== 'search') {
+      openSearch() {
+        if (stateRef.current.view === 'nav') return;
         dispatch({ type: 'enterSearch', purpose: 'place', returnTo: 'explore' });
-      }
-    },
+        setFocusSearchTick((tick) => tick + 1);
+      },
 
-    selectStep(step: number, fromStorm: boolean) {
-      if (step === stateRef.current.T) return;
-      trackUserAction('switch_duration', { step, minutes: step * 15 }, HOME);
-      dispatch({ type: 'setStep', step });
-      if (fromStorm) toast.show(stormMessage(copy, step));
-      if (stateRef.current.view === 'dir' && stateRef.current.cur) {
-        const ref = stateRef.current.cur;
-        const baseRoute = stateRef.current.R ?? routeService.buildRoute(ref);
-        scheduleLiveRoute(ref, baseRoute, stateRef.current.mode, step, { debounceMs: 280, holdMs: 1800 });
-      }
-    },
+      openDestinationSearch() {
+        const returnTo = stateRef.current.view === 'dir' ? 'dir' : 'explore';
+        dispatch({ type: 'enterSearch', purpose: 'destination', returnTo });
+        setFocusSearchTick((tick) => tick + 1);
+      },
 
-    selectCategory(index: number) {
-      const closing = stateRef.current.cat === index;
-      trackUserAction('select_category', { index, label: copy.chips[index] ?? '' }, HOME);
-      dispatch({ type: 'selectCategory', index, wide: wideNow() });
-      if (!wideNow()) sheet.setHeight(snap('explore', closing ? 0 : 1));
-    },
+      setQuery: (query: string) => dispatch({ type: 'setQuery', query }),
 
-    selectRoute(kind: RouteKind) {
-      trackUserAction('select_route', { kind }, HOME);
-      dispatch({ type: 'setRoute', kind });
-    },
-    selectMode(mode: number) {
-      if (mode === stateRef.current.mode) return;
-      trackUserAction('switch_vehicle', { vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[mode] ?? 'moto' }, HOME);
-      dispatch({ type: 'setMode', mode });
-      if (stateRef.current.view === 'dir' && stateRef.current.cur) {
-        const ref = stateRef.current.cur;
-        const baseRoute = stateRef.current.R ?? routeService.buildRoute(ref);
-        scheduleLiveRoute(ref, baseRoute, mode, stateRef.current.T, { debounceMs: 220, holdMs: 1800 });
-      }
-    },
-    toggleLayer(name: LayerName) {
-      trackUserAction('toggle_layer', { layer: name, next: !stateRef.current.lay[name] }, HOME);
-      dispatch({ type: 'toggleLayer', name });
-    },
-    toggleLayerPanel() {
-      if (!stateRef.current.showLay) setAccountOpen(false);
-      dispatch({ type: 'toggleLayerPanel' });
-    },
-    closeLayerPanel: () => dispatch({ type: 'closeLayerPanel' }),
-    toggleLayersShortcut() {
-      const { view, showLay } = stateRef.current;
-      if (view !== 'nav' && view !== 'search') {
-        if (!showLay) setAccountOpen(false);
+      searchFocused() {
+        if (stateRef.current.view !== 'search') {
+          dispatch({ type: 'enterSearch', purpose: 'place', returnTo: 'explore' });
+        }
+      },
+
+      selectStep(step: number, fromStorm: boolean) {
+        if (step === stateRef.current.T) return;
+        trackUserAction('switch_duration', { step, minutes: step * 15 }, HOME);
+        dispatch({ type: 'setStep', step });
+        if (fromStorm) showToast(stormMessage(copyFor(stateRef.current.lang), step));
+        if (stateRef.current.view === 'dir' && stateRef.current.cur) {
+          const ref = stateRef.current.cur;
+          const baseRoute = stateRef.current.R ?? routeService.buildRoute(ref);
+          scheduleLiveRouteFnRef.current(ref, baseRoute, stateRef.current.mode, step, { debounceMs: 280, holdMs: 1800 });
+        }
+      },
+
+      selectStormStep(step: number) {
+        commandsRef.current.selectStep(step, true);
+      },
+
+      selectPanelStep(step: number) {
+        commandsRef.current.selectStep(step, false);
+      },
+
+      selectCategory(index: number) {
+        const closing = stateRef.current.cat === index;
+        const t = copyFor(stateRef.current.lang);
+        trackUserAction('select_category', { index, label: t.chips[index] ?? '' }, HOME);
+        dispatch({ type: 'selectCategory', index, wide: viewport.isWide() });
+        if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('explore')[closing ? 0 : 1]);
+      },
+
+      selectRoute(kind: RouteKind) {
+        trackUserAction('select_route', { kind }, HOME);
+        dispatch({ type: 'setRoute', kind });
+      },
+
+      selectMode(mode: number) {
+        if (mode === stateRef.current.mode) return;
+        trackUserAction('switch_vehicle', { vehicle: (['moto', 'car', 'tuk', 'walk'] as const)[mode] ?? 'moto' }, HOME);
+        dispatch({ type: 'setMode', mode });
+        if (stateRef.current.view === 'dir' && stateRef.current.cur) {
+          const ref = stateRef.current.cur;
+          const baseRoute = stateRef.current.R ?? routeService.buildRoute(ref);
+          scheduleLiveRouteFnRef.current(ref, baseRoute, mode, stateRef.current.T, { debounceMs: 220, holdMs: 1800 });
+        }
+      },
+
+      toggleLayer(name: LayerName) {
+        trackUserAction('toggle_layer', { layer: name, next: !stateRef.current.lay[name] }, HOME);
+        dispatch({ type: 'toggleLayer', name });
+      },
+
+      toggleLayerPanel() {
+        if (!stateRef.current.showLay) setAccountOpen(false);
         dispatch({ type: 'toggleLayerPanel' });
-      }
-    },
-    toggleSaved() {
-      const { cur, saved } = stateRef.current;
-      if (!cur) return;
-      dispatch({ type: 'toggleSaved' });
-      toast.show(saved[cur.kind + cur.i] ? '—' : copy.saved);
-    },
-    toggleAlert: () => dispatch({ type: 'toggleAlert' }),
-    recenter: () => dispatch({ type: 'setFollow', follow: true }),
+      },
 
-    toggleLanguage() {
-      const next: Lang = stateRef.current.lang === 'en' ? 'km' : 'en';
-      setPreference('lang', next);
-      dispatch({ type: 'toggleLanguage' });
-    },
+      closeLayerPanel: () => dispatch({ type: 'closeLayerPanel' }),
 
-    toggleDrawer() {
-      dispatch({ type: 'setDrawer', open: !stateRef.current.drawerOpen });
-      const { view, cur, R } = stateRef.current;
-      afterCommit(() => {
-        if (view === 'place' && cur) map()?.flyTo(resolveRecord(cur).p, cur.kind === 's' ? 0.8 : 1);
-        else if (view === 'dir' && R) map()?.flyRoute(R);
-      });
-    },
+      toggleLayersShortcut() {
+        const { view, showLay } = stateRef.current;
+        if (view !== 'nav' && view !== 'search') {
+          if (!showLay) setAccountOpen(false);
+          dispatch({ type: 'toggleLayerPanel' });
+        }
+      },
 
-    requestLiveLocation() {
-      trackUserAction('gps_prompt_allow', {}, HOME);
-      startGpsWatch(true, true);
-      startCompassWatch();
-    },
+      toggleSaved() {
+        const { cur, saved } = stateRef.current;
+        if (!cur) return;
+        dispatch({ type: 'toggleSaved' });
+        showToast(saved[cur.kind + cur.i] ? '—' : copyFor(stateRef.current.lang).saved);
+      },
 
-    dismissLocationPrompt() {
-      trackUserAction('gps_prompt_dismiss', {}, HOME);
-      setLocationPromptOpen(false);
-      try {
-        sessionStorage.setItem('chrok-gps-choice', 'dismissed');
-      } catch {
-        /* ignore */
-      }
-    },
+      toggleAlert: () => dispatch({ type: 'toggleAlert' }),
+      recenter: () => dispatch({ type: 'setFollow', follow: true }),
 
-    goHome() {
-      routeReqRef.current++;
-      if (routeDebounceRef.current !== null) {
-        window.clearTimeout(routeDebounceRef.current);
-        routeDebounceRef.current = null;
-      }
-      if (routeHoldTimerRef.current !== null) {
-        window.clearTimeout(routeHoldTimerRef.current);
-        routeHoldTimerRef.current = null;
-      }
-      nav.current = { path: null, progress: 0, arrived: false };
-      setRouteLoading(false);
-      setStartingNav(false);
-      setAccountOpen(false);
-      dispatch({ type: 'goHome' });
-      afterCommit(() => {
-        requestAnimationFrame(() => {
-          if (!wideNow()) sheet.setHeight(snap('explore', 0));
+      toggleLanguage() {
+        const next: Lang = stateRef.current.lang === 'en' ? 'km' : 'en';
+        setPreference('lang', next);
+        dispatch({ type: 'toggleLanguage' });
+      },
+
+      toggleDrawer() {
+        dispatch({ type: 'setDrawer', open: !stateRef.current.drawerOpen });
+        const { view, cur, R } = stateRef.current;
+        afterCommit(() => {
+          if (view === 'place' && cur) map()?.flyTo(resolveRecord(cur).p, cur.kind === 's' ? 0.8 : 1);
+          else if (view === 'dir' && R) map()?.flyRoute(R);
         });
-        map()?.flyTo(HOME, 0.85);
-      });
-      startGpsWatch(true, true);
-    },
+      },
 
-    locate() {
-      const current = locateModeRef.current;
-      if (current === 'idle') {
-        trackUserAction('locate_pressed', { mode: 'locate' }, HOME);
+      requestLiveLocation() {
+        trackUserAction('gps_prompt_allow', {}, HOME);
         startGpsWatch(true, true);
         startCompassWatch();
-        map()?.flyTo(HOME, 0.85);
-        setLocateMode('located');
-      } else if (current === 'located') {
-        trackUserAction('locate_pressed', { mode: 'compass' }, HOME);
-        startCompassWatch();
-        map()?.enterCompass(LIVE_HEADING.deg ?? 0);
-        setLocateMode('compass');
-      } else {
-        trackUserAction('locate_pressed', { mode: 'north' }, HOME);
-        map()?.resetNorth();
-        setLocateMode('located');
-      }
-    },
+      },
 
-    share() {
-      const { cur } = stateRef.current;
-      if (!cur) return;
-      const text = `${nameOf(resolveRecord(cur))} · Chrok`;
-      navigator.clipboard?.writeText(text).then(
-        () => toast.show(copy.copied),
-        () => toast.show(text),
-      );
-    },
+      dismissLocationPrompt() {
+        trackUserAction('gps_prompt_dismiss', {}, HOME);
+        setLocationPromptOpen(false);
+        try {
+          sessionStorage.setItem('chrok-gps-choice', 'dismissed');
+        } catch {
+          /* ignore */
+        }
+      },
 
-    install: promptInstall,
-    resetCompass: () => map()?.resetCompass(),
-    toggleTheme: theme.toggle,
-    setThemeMode(mode: ThemePref) {
-      trackUserAction('set_theme_mode', { mode }, HOME);
-      theme.setMode(mode);
-    },
-    setMapStyle(next: MapStyleId) {
-      trackUserAction('set_map_style', { style: next }, HOME);
-      mapStyle.setStyle(next);
-    },
-    setLiquidGlassLevel(level: number) {
-      liquidGlass.setLevel(level);
-    },
-    toggleLiquidGlass() {
-      trackUserAction('toggle_liquid_glass', { next: !liquidGlass.enabled }, HOME);
-      liquidGlass.toggle();
-    },
-    toggleAccountMenu() {
-      setAccountOpen((open) => {
-        const next = !open;
-        if (next && stateRef.current.showLay) dispatch({ type: 'closeLayerPanel' });
-        return next;
-      });
-    },
-    closeAccountMenu(restoreFocus = false) {
-      setAccountOpen(false);
-      if (restoreFocus) queueMicrotask(() => profileButtonRef.current?.focus());
-    },
-    logout: () => authService.signOut(),
-  };
+      goHome() {
+        routeReqRef.current++;
+        if (routeDebounceRef.current !== null) {
+          window.clearTimeout(routeDebounceRef.current);
+          routeDebounceRef.current = null;
+        }
+        if (routeHoldTimerRef.current !== null) {
+          window.clearTimeout(routeHoldTimerRef.current);
+          routeHoldTimerRef.current = null;
+        }
+        nav.current = { path: null, progress: 0, arrived: false };
+        setRouteLoading(false);
+        setStartingNav(false);
+        setAccountOpen(false);
+        dispatch({ type: 'goHome' });
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!viewport.isWide()) sheet.setHeight(sheet.snapPoints('explore')[0]);
+          });
+          map()?.flyTo(HOME, 0.85);
+        });
+        startGpsWatch(true, true);
+      },
+
+      locate() {
+        const current = locateModeRef.current;
+        if (current === 'idle') {
+          trackUserAction('locate_pressed', { mode: 'locate' }, HOME);
+          startGpsWatch(true, true);
+          startCompassWatch();
+          map()?.flyTo(HOME, 0.85);
+          setLocateMode('located');
+        } else if (current === 'located') {
+          trackUserAction('locate_pressed', { mode: 'compass' }, HOME);
+          startCompassWatch();
+          map()?.enterCompass(LIVE_HEADING.deg ?? 0);
+          setLocateMode('compass');
+        } else {
+          trackUserAction('locate_pressed', { mode: 'north' }, HOME);
+          map()?.resetNorth();
+          setLocateMode('located');
+        }
+      },
+
+      share() {
+        const { cur } = stateRef.current;
+        if (!cur) return;
+        const text = `${nameOf(resolveRecord(cur))} · Chrok`;
+        navigator.clipboard?.writeText(text).then(
+          () => showToast(copyFor(stateRef.current.lang).copied),
+          () => showToast(text),
+        );
+      },
+
+      resetCompass: () => map()?.resetCompass(),
+      toggleTheme: toggleThemeAction,
+      setThemeMode(mode: ThemePref) {
+        trackUserAction('set_theme_mode', { mode }, HOME);
+        setThemeModeAction(mode);
+      },
+      setMapStyle(next: MapStyleId) {
+        trackUserAction('set_map_style', { style: next }, HOME);
+        setMapStyleAction(next);
+      },
+      setLiquidGlassLevel(level: number) {
+        setGlassLevelAction(level);
+      },
+      toggleLiquidGlass() {
+        trackUserAction('toggle_liquid_glass', { next: !liquidGlassEnabledRef.current }, HOME);
+        toggleGlassAction();
+      },
+      toggleAccountMenu() {
+        setAccountOpen((open) => {
+          const next = !open;
+          if (next && stateRef.current.showLay) dispatch({ type: 'closeLayerPanel' });
+          return next;
+        });
+      },
+      closeAccountMenu(restoreFocus = false) {
+        setAccountOpen(false);
+        if (restoreFocus) queueMicrotask(() => profileButtonRef.current?.focus());
+      },
+      closeAccount() {
+        setAccountOpen(false);
+      },
+      logout: () => authService.signOut(),
+    }),
+    [
+      nameOf,
+      routeService,
+      sheet,
+      showToast,
+      startCompassWatch,
+      startGpsWatch,
+      viewport,
+      setThemeModeAction,
+      toggleThemeAction,
+      setMapStyleAction,
+      setGlassLevelAction,
+      toggleGlassAction,
+    ],
+  );
 
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -1204,8 +1279,8 @@ export function useDashboard() {
     commands,
     dirTopRef,
     gpsStatus,
-    installAvailable,
     liquidGlass,
+    localeContext,
     locateMode,
     locationPromptOpen,
     mapElementRef,

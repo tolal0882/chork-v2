@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Icon } from '../../../components/Icon';
 import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
 import { useView } from '../ViewContext';
@@ -72,7 +73,7 @@ function VehicleSilhouette({ vehicle }: { vehicle: VehicleKey }) {
  * Side-view vehicle waterline gauge showing how predicted flood depth hits
  * your moto, tuk-tuk, car, or walking stride (hub -> exhaust -> seat).
  */
-export function VehicleWaterGauge({ depthCm, mode, compact = false, onSelectMode }: VehicleWaterGaugeProps) {
+export const VehicleWaterGauge = memo(function VehicleWaterGauge({ depthCm, mode, compact = false, onSelectMode }: VehicleWaterGaugeProps) {
   const view = useView();
   const { copy } = view;
   const activeMode = mode ?? view.mode ?? 0;
@@ -240,4 +241,4 @@ export function VehicleWaterGauge({ depthCm, mode, compact = false, onSelectMode
       )}
     </div>
   );
-}
+});

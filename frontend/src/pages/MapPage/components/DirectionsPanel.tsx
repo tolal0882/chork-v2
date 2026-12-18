@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { memo, useMemo, type CSSProperties } from 'react';
 import { Icon } from '../../../components/Icon';
 import { FORECAST_STEPS, LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
 import { routeTrafficTone } from '../../../lib/map/routeLayer';
@@ -16,7 +16,7 @@ interface DirectionsPanelProps {
   onStart: () => void;
 }
 
-function RouteCard({
+const RouteCard = memo(function RouteCard({
   route,
   kind,
   selected,
@@ -61,18 +61,22 @@ function RouteCard({
       </span>
     </button>
   );
-}
+});
 
 /** The directions panel: forecast selector, dynamic 1-3 neural route cards, and Start. */
-export function DirectionsPanel({ route, selected, loading, onSelectRoute, onSelectStep, onStart }: DirectionsPanelProps) {
-  const { copy } = useView();
+export const DirectionsPanel = memo(function DirectionsPanel({ route, selected, loading, onSelectRoute, onSelectStep, onStart }: DirectionsPanelProps) {
+  const { copy, floodRev } = useView();
   const isInitialLoading = Boolean(route.placeholder);
   const isBusy = Boolean(loading || isInitialLoading);
   const kinds = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
   const hitIndices = selected === 'fast' ? route.hitF : route.hitD;
-  const routeDepths = hitIndices.length
-    ? FORECAST_STEPS.map((s) => hitIndices.reduce((mx, idx) => Math.max(mx, spots[idx]?.d[s] ?? 0), 0))
-    : undefined;
+  const routeDepths = useMemo(
+    () =>
+      hitIndices.length
+        ? FORECAST_STEPS.map((s) => hitIndices.reduce((mx, idx) => Math.max(mx, spots[idx]?.d[s] ?? 0), 0))
+        : undefined,
+    [hitIndices, floodRev],
+  );
   return (
     <>
       <ForecastSegment depths={routeDepths} onSelect={onSelectStep} />
@@ -87,4 +91,4 @@ export function DirectionsPanel({ route, selected, loading, onSelectRoute, onSel
       <div className="note">{copy.demo}</div>
     </>
   );
-}
+});

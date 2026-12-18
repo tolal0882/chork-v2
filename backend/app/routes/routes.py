@@ -28,19 +28,33 @@ async def plan(request: Request, payload: RouteRequest) -> Response:
         if not math.isfinite(val) or not (lo <= val <= hi):
             raise HTTPException(status_code=422, detail=f"{name} must be a finite number between {lo} and {hi}")
     st = request.app.state.chrok
+    s = max(0, min(4, payload.step))
     t0 = time.perf_counter()
-    raw_json = await asyncio.to_thread(
-        st.engine.plan_routes,
+    tick = st.live_ticks
+    cache_key = (
+        "route_plan",
         payload.origin_lat,
         payload.origin_lng,
         payload.dest_lat,
         payload.dest_lng,
         payload.vehicle,
-        max(0, min(4, payload.step)),
+        s,
     )
+    entry = st.cache.get(cache_key, version=tick)
+    if entry is None:
+        raw_json = await asyncio.to_thread(
+            st.engine.plan_routes,
+            payload.origin_lat,
+            payload.origin_lng,
+            payload.dest_lat,
+            payload.dest_lng,
+            payload.vehicle,
+            s,
+        )
+        entry = st.cache.set(cache_key, raw_json, 5.0, version=tick)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return Response(
-        content=raw_json,
+        content=entry.body,
         media_type="application/json",
         headers={"X-Route-Time-Ms": f"{elapsed_ms:.2f}"},
     )

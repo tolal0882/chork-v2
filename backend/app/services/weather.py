@@ -3,7 +3,10 @@ import json
 import time
 from datetime import datetime, timedelta, timezone
 
+from app.services.cache import make_cached_payload
+
 ICT = timezone(timedelta(hours=7))
+_RAIN_CACHE_TTL_SECONDS = 20.0
 
 
 def phnom_penh_time() -> tuple[float, int, bool]:
@@ -132,22 +135,32 @@ async def refresh_rain_nowcast(app_state) -> dict:
 
     app_state.rain_nowcast = nowcast
     app_state.rain_fetched_at = time.monotonic()
+    app_state.rain_version = getattr(app_state, "rain_version", 0) + 1
+    serialized = json.dumps(nowcast, separators=(",", ":"))
+    app_state.rain_nowcast_entry = make_cached_payload(
+        serialized,
+        _RAIN_CACHE_TTL_SECONDS,
+        version=app_state.rain_version,
+    )
 
     if app_state.redis is not None:
         try:
-            await app_state.redis.setex("chrok:rain:nowcast", 60, json.dumps(nowcast))
+            await app_state.redis.setex("chrok:rain:nowcast", 60, serialized)
         except Exception:
             pass
     return nowcast
 
 
 async def get_rain_nowcast(app_state) -> dict:
-    if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < 15.0:
+    if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < _RAIN_CACHE_TTL_SECONDS:
         return app_state.rain_nowcast
     lock = getattr(app_state, "rain_lock", None)
     if lock is None:
         return await refresh_rain_nowcast(app_state)
+    # If background weather loop is already refreshing and we have a recent live sample, serve it without blocking.
+    if lock.locked() and app_state.rain_nowcast is not None and app_state.rain_fetched_at > 0.0:
+        return app_state.rain_nowcast
     async with lock:
-        if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < 15.0:
+        if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < _RAIN_CACHE_TTL_SECONDS:
             return app_state.rain_nowcast
         return await refresh_rain_nowcast(app_state)

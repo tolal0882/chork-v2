@@ -1,9 +1,9 @@
-import { useMemo, type RefObject } from 'react';
+import { memo, useMemo, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import { extractManeuvers, type ManeuverKind } from '../../../lib/geometry';
 import { LIVE_HEADING, cardinalOf, spots } from '../../../services/floodData';
-import type { AppState, NavRuntime } from '../../../types';
+import type { NavRuntime, Ref, RouteKind, RouteModel } from '../../../types';
 import { useView } from '../ViewContext';
 import { VehicleWaterGauge } from './VehicleWaterGauge';
 
@@ -18,7 +18,12 @@ const MANEUVER_ICON: Record<ManeuverKind, IconName> = {
 };
 
 interface NavHudProps {
-  state: AppState;
+  active: boolean;
+  route: RouteModel | null;
+  cur: Ref | null;
+  sel: RouteKind;
+  mode: number;
+  follow: boolean;
   nav: RefObject<NavRuntime>;
   /** Changes about six times a second while navigating, to refresh the readouts. */
   tick: number;
@@ -30,27 +35,26 @@ interface NavHudProps {
  * Chrok's signature "Water ahead" HUD: next turn + live bike waterline gauge
  * for the next flooded stretch ahead, with submerged teal trip summary below.
  */
-export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
+export const NavHud = memo(function NavHud({ active: isNavView, route, cur, sel, mode, follow, nav, onExit, onRecenter }: NavHudProps) {
   const view = useView();
   const { copy, step } = view;
-  const route = state.R;
   const path = nav.current.path;
   const progress = nav.current.progress;
-  const active = state.view === 'nav' && Boolean(route) && Boolean(path) && Boolean(state.cur);
+  const active = isNavView && Boolean(route) && Boolean(path) && Boolean(cur);
 
   const maneuvers = useMemo(() => (path ? extractManeuvers(path) : []), [path]);
 
   let instruction = null;
   let summary = null;
-  if (active && route && path && state.cur) {
-    const totalKm = state.sel === 'fast' ? route.fk : state.sel === 'alt' ? route.ak : route.dk;
-    const remainingMin = Math.max(0, Math.round(view.eta(route, state.sel) * (1 - progress)));
-    const destination = view.nameOf(view.resolve(state.cur));
+  if (active && route && path && cur) {
+    const totalKm = sel === 'fast' ? route.fk : sel === 'alt' ? route.ak : route.dk;
+    const remainingMin = Math.max(0, Math.round(view.eta(route, sel) * (1 - progress)));
+    const destination = view.nameOf(view.resolve(cur));
     const facing = LIVE_HEADING.deg !== null ? ` · ${cardinalOf(LIVE_HEADING.deg)} ${Math.round(LIVE_HEADING.deg)}°` : '';
 
     // Determine water ahead for the active route at the current forecast step
-    const hitList = state.sel === 'fast' ? route.hitF : route.hitD;
-    const aheadWater = view.maxWater(route, state.sel);
+    const hitList = sel === 'fast' ? route.hitF : route.hitD;
+    const aheadWater = view.maxWater(route, sel);
     const worstSpotIdx = hitList.reduce<number | null>((best, idx) => {
       if (best === null) return idx;
       return (spots[idx]?.d[step] ?? 0) > (spots[best]?.d[step] ?? 0) ? idx : best;
@@ -107,7 +111,7 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
                   {worstSpotName && !isDry ? <small> · {worstSpotName}</small> : null}
                 </strong>
               </div>
-              <VehicleWaterGauge depthCm={aheadWater} mode={state.mode} compact />
+              <VehicleWaterGauge depthCm={aheadWater} mode={mode} compact />
             </div>
           </div>
           {nextM && (
@@ -126,14 +130,14 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
 
   return (
     <>
-      <div className="navtop" id="navTop" hidden={state.view !== 'nav'}>
+      <div className="navtop" id="navTop" hidden={!isNavView}>
         {instruction}
       </div>
-      <button className="recenter glass" id="recenter" hidden={state.view !== 'nav' || state.follow} onClick={onRecenter}>
+      <button className="recenter glass" id="recenter" hidden={!isNavView || follow} onClick={onRecenter}>
         <Icon name="nav" />
         {copy.recenter}
       </button>
-      <div className="navbot glass" id="navBot" hidden={state.view !== 'nav'}>
+      <div className="navbot glass" id="navBot" hidden={!isNavView}>
         <div>
           <div className="big">{summary?.big}</div>
           <div className="m">{summary?.meta}</div>
@@ -144,4 +148,4 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
       </div>
     </>
   );
-}
+});

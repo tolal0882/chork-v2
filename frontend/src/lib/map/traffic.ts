@@ -5,10 +5,39 @@ import { labelAnchorId } from './anchor';
 const LIVE_SOURCE = 'chrok-live-traffic';
 const LIVE_LAYER = 'chrok-live-traffic-flow';
 const LIVE_REFRESH_MS = 15_000;
-const liveCache = new Map<number, { ts: number; data: GeoJSON.FeatureCollection }>();
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+const liveCache = new Map<number, { ts: number; sig: string; data: GeoJSON.FeatureCollection }>();
+
+interface TrafficMapState {
+  visible?: boolean;
+  step?: number;
+  liveData?: GeoJSON.FeatureCollection;
+}
+
+const trafficStateByMap = new WeakMap<MapLibreMap, TrafficMapState>();
+
 let liveTrafficTimer: number | null = null;
 let liveTrafficCtx: { map: MapLibreMap; step: number } | null = null;
 let liveTrafficSeq = 0;
+let trafficVisBound = false;
+
+function getTrafficState(map: MapLibreMap): TrafficMapState {
+  let state = trafficStateByMap.get(map);
+  if (!state) {
+    state = {};
+    trafficStateByMap.set(map, state);
+  }
+  return state;
+}
+
+function segmentsSignature(segs: RemoteTrafficSegment[]): string {
+  let sig = `${segs.length}:`;
+  for (let i = 0; i < segs.length; i += 1) {
+    const s = segs[i];
+    sig += `${s.congestion},${s.est_speed_kmh};`;
+  }
+  return sig;
+}
 
 function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollection {
   return {
@@ -25,10 +54,15 @@ function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
   const seq = ++liveTrafficSeq;
   const cached = liveCache.get(step);
   const now = Date.now();
+  const state = getTrafficState(map);
   const apply = (fc: GeoJSON.FeatureCollection) => {
+    if (state.liveData === fc) return;
     try {
       const src = map.getSource(LIVE_SOURCE) as GeoJSONSource | undefined;
-      if (src) src.setData(fc);
+      if (src) {
+        src.setData(fc);
+        state.liveData = fc;
+      }
     } catch {
       /* map may have been destroyed */
     }
@@ -40,10 +74,22 @@ function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
   fetchTrafficSegments(step).then((segs) => {
     if (seq !== liveTrafficSeq || !liveTrafficCtx || liveTrafficCtx.map !== map) return;
     if (!segs?.length) return;
+    const sig = segmentsSignature(segs);
+    const prev = liveCache.get(step);
+    if (prev && prev.sig === sig) {
+      prev.ts = Date.now();
+      apply(prev.data);
+      return;
+    }
     const fc = segmentsToGeoJson(segs);
-    liveCache.set(step, { ts: Date.now(), data: fc });
+    liveCache.set(step, { ts: Date.now(), sig, data: fc });
     apply(fc);
   });
+}
+
+function onTrafficVisibilityChange(): void {
+  if (typeof document === 'undefined' || document.hidden || !liveTrafficCtx) return;
+  syncLiveTraffic(liveTrafficCtx.map, liveTrafficCtx.step, false);
 }
 
 export function stopLiveTrafficPolling(): void {
@@ -53,6 +99,10 @@ export function stopLiveTrafficPolling(): void {
     window.clearInterval(liveTrafficTimer);
     liveTrafficTimer = null;
   }
+  if (trafficVisBound && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onTrafficVisibilityChange);
+    trafficVisBound = false;
+  }
 }
 
 function setLiveTrafficPolling(map: MapLibreMap, step: number, active: boolean): void {
@@ -61,9 +111,14 @@ function setLiveTrafficPolling(map: MapLibreMap, step: number, active: boolean):
     return;
   }
   liveTrafficCtx = { map, step };
+  if (!trafficVisBound && typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onTrafficVisibilityChange);
+    trafficVisBound = true;
+  }
   if (liveTrafficTimer === null) {
     liveTrafficTimer = window.setInterval(() => {
       if (!liveTrafficCtx) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       syncLiveTraffic(liveTrafficCtx.map, liveTrafficCtx.step, true);
     }, LIVE_REFRESH_MS);
   }
@@ -165,6 +220,8 @@ function colorExpression(step: number): ExpressionSpecification {
     '#F87171',
   ];
 }
+
+const COLOR_EXPRESSIONS: ExpressionSpecification[] = [0, 1, 2, 3, 4].map((s) => colorExpression(s));
 
 const LIVE_COLOR: ExpressionSpecification = [
   'interpolate',
@@ -302,20 +359,27 @@ function removeLegacyLayer(map: MapLibreMap): void {
 
 export function setTrafficVisibility(map: MapLibreMap, visible: boolean): void {
   if (!visible) setLiveTrafficPolling(map, 0, false);
+  const state = getTrafficState(map);
+  if (state.visible === visible && map.getLayer(FLOW_LAYER)) return;
+  const visibility = visible ? 'visible' : 'none';
   [CASING_LAYER, FLOW_LAYER, LIVE_LAYER].forEach((id) => {
     if (!map.getLayer(id)) return;
     try {
-      map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+      map.setLayoutProperty(id, 'visibility', visibility);
     } catch {
       /* A style swap can remove the layer between the check and update. */
     }
   });
+  state.visible = visible;
 }
 
 function updateTraffic(map: MapLibreMap, step: number, visible: boolean): void {
-  if (map.getLayer(FLOW_LAYER)) {
+  const normStep = Math.max(0, Math.min(4, Math.round(step || 0)));
+  const state = getTrafficState(map);
+  if (visible && state.step !== normStep && map.getLayer(FLOW_LAYER)) {
     try {
-      map.setPaintProperty(FLOW_LAYER, 'line-color', colorExpression(step));
+      map.setPaintProperty(FLOW_LAYER, 'line-color', COLOR_EXPRESSIONS[normStep]);
+      state.step = normStep;
     } catch {
       /* Style is changing; style.load will rebuild the layer. */
     }
@@ -324,79 +388,90 @@ function updateTraffic(map: MapLibreMap, step: number, visible: boolean): void {
 }
 
 export function ensureTrafficLayer(map: MapLibreMap, step: number, visible: boolean): void {
-  removeLegacyLayer(map);
   if (!map.getSource(BASE_SOURCE)) return;
+  const normStep = Math.max(0, Math.min(4, Math.round(step || 0)));
+  const state = getTrafficState(map);
 
-  const before = map.getLayer('chrok-route-alt-halo')
-    ? 'chrok-route-alt-halo'
-    : map.getLayer('chrok-route-halo')
-      ? 'chrok-route-halo'
-      : labelAnchorId(map);
-  const visibility = visible ? 'visible' : 'none';
+  const needCasing = !map.getLayer(CASING_LAYER);
+  const needFlow = !map.getLayer(FLOW_LAYER);
+  const needLiveSource = !map.getSource(LIVE_SOURCE);
+  const needLiveLayer = !map.getLayer(LIVE_LAYER);
 
-  if (!map.getLayer(CASING_LAYER)) {
-    map.addLayer(
-      {
-        id: CASING_LAYER,
-        type: 'line',
-        source: BASE_SOURCE,
-        'source-layer': SOURCE_LAYER,
-        minzoom: 10,
-        filter: VEHICLE_ROADS,
-        layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
-        paint: {
-          'line-color': 'rgba(255,255,255,.32)',
-          'line-width': CASING_WIDTH,
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.16, 14, 0.24, 18, 0.3],
+  if (needCasing || needFlow || needLiveSource || needLiveLayer) {
+    removeLegacyLayer(map);
+    const before = map.getLayer('chrok-route-alt-halo')
+      ? 'chrok-route-alt-halo'
+      : map.getLayer('chrok-route-halo')
+        ? 'chrok-route-halo'
+        : labelAnchorId(map);
+    const visibility = visible ? 'visible' : 'none';
+
+    if (needCasing) {
+      map.addLayer(
+        {
+          id: CASING_LAYER,
+          type: 'line',
+          source: BASE_SOURCE,
+          'source-layer': SOURCE_LAYER,
+          minzoom: 10,
+          filter: VEHICLE_ROADS,
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
+          paint: {
+            'line-color': 'rgba(255,255,255,.32)',
+            'line-width': CASING_WIDTH,
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.16, 14, 0.24, 18, 0.3],
+          },
         },
-      },
-      before,
-    );
-  }
+        before,
+      );
+    }
 
-  if (!map.getLayer(FLOW_LAYER)) {
-    map.addLayer(
-      {
-        id: FLOW_LAYER,
-        type: 'line',
-        source: BASE_SOURCE,
-        'source-layer': SOURCE_LAYER,
-        minzoom: 10,
-        filter: VEHICLE_ROADS,
-        layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
-        paint: {
-          'line-color': colorExpression(step),
-          'line-width': WIDTH,
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.36, 14, 0.48, 18, 0.56],
+    if (needFlow) {
+      map.addLayer(
+        {
+          id: FLOW_LAYER,
+          type: 'line',
+          source: BASE_SOURCE,
+          'source-layer': SOURCE_LAYER,
+          minzoom: 10,
+          filter: VEHICLE_ROADS,
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
+          paint: {
+            'line-color': COLOR_EXPRESSIONS[normStep],
+            'line-width': WIDTH,
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.36, 14, 0.48, 18, 0.56],
+          },
         },
-      },
-      before,
-    );
-  }
+        before,
+      );
+      state.step = normStep;
+    }
 
-  if (!map.getSource(LIVE_SOURCE)) {
-    map.addSource(LIVE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  }
-  if (!map.getLayer(LIVE_LAYER)) {
-    map.addLayer(
-      {
-        id: LIVE_LAYER,
-        type: 'line',
-        source: LIVE_SOURCE,
-        minzoom: 10,
-        layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
-        paint: {
-          'line-color': LIVE_COLOR,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 14, 3.0, 18, 5.2],
-          'line-opacity': 0.56,
+    if (needLiveSource) {
+      map.addSource(LIVE_SOURCE, { type: 'geojson', data: EMPTY_FC });
+      state.liveData = EMPTY_FC;
+    }
+    if (needLiveLayer) {
+      map.addLayer(
+        {
+          id: LIVE_LAYER,
+          type: 'line',
+          source: LIVE_SOURCE,
+          minzoom: 10,
+          layout: { 'line-cap': 'round', 'line-join': 'round', visibility },
+          paint: {
+            'line-color': LIVE_COLOR,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 14, 3.0, 18, 5.2],
+            'line-opacity': 0.56,
+          },
         },
-      },
-      before,
-    );
+        before,
+      );
+    }
+    state.visible = visible;
   }
 
-  updateTraffic(map, step, visible);
-  if (map.getLayer(LIVE_LAYER)) map.setLayoutProperty(LIVE_LAYER, 'visibility', visibility);
-  setLiveTrafficPolling(map, step, visible);
-  if (visible) syncLiveTraffic(map, step);
+  updateTraffic(map, normStep, visible);
+  setLiveTrafficPolling(map, normStep, visible);
+  if (visible) syncLiveTraffic(map, normStep);
 }

@@ -241,9 +241,25 @@ function setPaint(layer: Record<string, unknown>, key: string, value: unknown): 
   layer.paint = paint;
 }
 
+function cloneStyleShallow(style: StyleSpecification): StyleSpecification {
+  return {
+    ...style,
+    sources: style.sources ? { ...style.sources } : style.sources,
+    layers: style.layers.map((layer) => {
+      const copy = { ...layer } as Record<string, unknown>;
+      if (copy.paint && typeof copy.paint === 'object') copy.paint = { ...(copy.paint as Record<string, unknown>) };
+      if (copy.layout && typeof copy.layout === 'object') copy.layout = { ...(copy.layout as Record<string, unknown>) };
+      return copy as unknown as LayerSpecification;
+    }),
+  };
+}
+
 function restyleLayer(raw: LayerSpecification, p: Palette, theme: ThemeName): LayerSpecification | null {
   if (HIDDEN_LAYER_IDS.has(raw.id)) return null;
-  const layer = structuredClone(raw) as unknown as Record<string, unknown>;
+  const layer = {
+    ...raw,
+    paint: raw.paint ? { ...(raw.paint as Record<string, unknown>) } : {},
+  } as unknown as Record<string, unknown>;
   const id = raw.id;
   const type = raw.type;
 
@@ -414,7 +430,7 @@ async function fetchOsmWithKhmerFonts(theme: ThemeName): Promise<StyleSpecificat
         throw error;
       });
   }
-  return structuredClone(await osmStylePromise[theme]!);
+  return cloneStyleShallow(await osmStylePromise[theme]!);
 }
 
 /**
@@ -431,12 +447,12 @@ export async function getChrokMapStyle(styleId: MapStyleId, theme: ThemeName): P
     }
   }
   const cached = styledCache[theme];
-  if (cached) return structuredClone(cached);
+  if (cached) return cloneStyleShallow(cached);
   try {
     const base = await fetchBaseLibertyStyle();
     const built = buildChrokStyle(base, theme);
     styledCache[theme] = built;
-    return structuredClone(built);
+    return cloneStyleShallow(built);
   } catch (error) {
     console.warn('[Chrok] custom style unavailable, falling back to OpenFreeMap:', error);
     return MAP_STYLES[theme];

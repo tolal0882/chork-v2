@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import type { ThemePref } from '../../../hooks/useTheme';
 import { MAP_ATTRIBUTION } from '../../../lib/map/constants';
 import type { MapStyleId } from '../../../lib/map/customStyle';
-import type { AppState, Ref, RouteModel } from '../../../types';
-import { useView } from '../ViewContext';
+import type { AppState, Lang, Ref, RouteModel, View } from '../../../types';
+import { useLocale, useView } from '../ViewContext';
 
+const ATTRIBUTION_HTML = { __html: MAP_ATTRIBUTION };
 const MODE_ICONS: IconName[] = ['moto', 'car', 'tuk', 'walk'];
 const THEME_MODES: { id: ThemePref; key: 'themeSystem' | 'themeDay' | 'themeNight' }[] = [
   { id: 'system', key: 'themeSystem' },
@@ -19,7 +20,13 @@ const MAP_STYLES_SEG: { id: MapStyleId; label: 'styleMonsoon' | 'styleOsm'; full
 ];
 
 interface TopBarProps {
-  state: AppState;
+  view: View;
+  lang: Lang;
+  query: string;
+  searchPurpose: AppState['searchPurpose'];
+  cur: Ref | null;
+  route: RouteModel | null;
+  dirMode: number;
   topRef: RefObject<HTMLDivElement | null>;
   dirTopRef: RefObject<HTMLDivElement | null>;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -44,12 +51,12 @@ interface TopBarProps {
 }
 
 /** Floating search bar, profile menu, category chips, and the directions header. */
-export function TopBar(props: TopBarProps) {
-  const { state, accountOpen, profileButtonRef } = props;
-  const view = useView();
-  const { copy } = view;
-  const searching = state.view === 'search';
-  const place = state.view === 'place' && state.cur;
+export const TopBar = memo(function TopBar(props: TopBarProps) {
+  const { view, lang, query, searchPurpose, cur, route, dirMode, accountOpen, profileButtonRef } = props;
+  const locale = useLocale();
+  const { copy } = locale;
+  const searching = view === 'search';
+  const place = view === 'place' && cur;
   const logoutRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [profileDetailOpen, setProfileDetailOpen] = useState(false);
@@ -77,7 +84,7 @@ export function TopBar(props: TopBarProps) {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [accountOpen, profileButtonRef]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
     /* First Escape only leaves the field; the window handler then stages
        close-layers and back. */
     if (event.key === 'Escape') {
@@ -87,18 +94,18 @@ export function TopBar(props: TopBarProps) {
     } else if (event.key === 'Enter') {
       document.getElementById('spanel')?.querySelector<HTMLButtonElement>('.row')?.click();
     }
-  };
+  }, []);
 
-  const openSearch = () => {
+  const openSearch = useCallback(() => {
     props.onSearchFocus();
     props.searchRef.current?.focus();
-  };
+  }, [props.onSearchFocus, props.searchRef]);
 
   const searchActive = searching || Boolean(place);
 
   return (
     <div className="top" id="top" ref={props.topRef}>
-      <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={state.view === 'dir' || state.view === 'nav'}>
+      <div className={`search glass${searchActive ? ' searching' : ''}`} id="searchBar" hidden={view === 'dir' || view === 'nav'}>
         <button
           type="button"
           className={`nav-logo${searchActive ? ' collapsed' : ''}`}
@@ -133,9 +140,9 @@ export function TopBar(props: TopBarProps) {
             ref={props.searchRef}
             type="search"
             autoComplete="off"
-            aria-label={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
-            placeholder={state.searchPurpose === 'destination' ? copy.whereTo : copy.search}
-            value={place ? view.nameOf(view.resolve(state.cur as Ref)) : state.query}
+            aria-label={searchPurpose === 'destination' ? copy.whereTo : copy.search}
+            placeholder={searchPurpose === 'destination' ? copy.whereTo : copy.search}
+            value={place ? locale.nameOf(locale.resolve(cur as Ref)) : query}
             onFocus={props.onSearchFocus}
             onChange={(event) => props.onQueryChange(event.target.value)}
             onKeyDown={onKeyDown}
@@ -214,20 +221,20 @@ export function TopBar(props: TopBarProps) {
             onChange={(e) => props.onChangeLiquidGlassLevel(Number(e.target.value))}
           />
         </div>
-        <div className="theme-seg lang-seg" id="lang" role="group" aria-label={copy.language} data-lang={state.lang}>
+        <div className="theme-seg lang-seg" id="lang" role="group" aria-label={copy.language} data-lang={lang}>
           <span
             className="theme-seg-thumb"
             aria-hidden="true"
             style={{
-              transform: `translateX(${state.lang === 'km' ? 100 : 0}%)`,
+              transform: `translateX(${lang === 'km' ? 100 : 0}%)`,
             }}
           />
           <button
             type="button"
             role="menuitemradio"
-            aria-checked={state.lang === 'en'}
+            aria-checked={lang === 'en'}
             onClick={() => {
-              if (state.lang !== 'en') props.onToggleLanguage();
+              if (lang !== 'en') props.onToggleLanguage();
             }}
           >
             English
@@ -235,9 +242,9 @@ export function TopBar(props: TopBarProps) {
           <button
             type="button"
             role="menuitemradio"
-            aria-checked={state.lang === 'km'}
+            aria-checked={lang === 'km'}
             onClick={() => {
-              if (state.lang !== 'km') props.onToggleLanguage();
+              if (lang !== 'km') props.onToggleLanguage();
             }}
           >
             ភាសាខ្មែរ
@@ -300,15 +307,15 @@ export function TopBar(props: TopBarProps) {
         <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
           {copy.logout}
         </button>
-        <div className="menu-credits" dangerouslySetInnerHTML={{ __html: MAP_ATTRIBUTION }} />
+        <div className="menu-credits" dangerouslySetInnerHTML={ATTRIBUTION_HTML} />
       </div>
 
-      <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={state.view !== 'dir'}>
-        {state.view === 'dir' && state.R && state.cur && (
+      <div className="dir-top glass" id="dirTop" ref={props.dirTopRef} hidden={view !== 'dir'}>
+        {view === 'dir' && route && cur && (
           <DirectionsHeader
-            route={state.R}
-            destination={state.cur}
-            mode={state.mode}
+            route={route}
+            destination={cur}
+            mode={dirMode}
             onBack={props.onBack}
             onSelectMode={props.onSelectMode}
             onEditDestination={props.onEditDestination}
@@ -317,7 +324,7 @@ export function TopBar(props: TopBarProps) {
       </div>
     </div>
   );
-}
+});
 
 interface DirectionsHeaderProps {
   route: RouteModel;
@@ -328,7 +335,7 @@ interface DirectionsHeaderProps {
   onEditDestination: () => void;
 }
 
-function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEditDestination }: DirectionsHeaderProps) {
+const DirectionsHeader = memo(function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEditDestination }: DirectionsHeaderProps) {
   const view = useView();
   const { copy } = view;
   return (
@@ -373,4 +380,4 @@ function DirectionsHeader({ route, destination, mode, onBack, onSelectMode, onEd
       </div>
     </>
   );
-}
+});

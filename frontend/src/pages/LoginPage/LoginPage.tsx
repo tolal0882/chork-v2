@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useTheme } from '../../hooks/useTheme';
 import mobileCss from './mobile/mobileLogin.css?inline';
 import { AnimatedMapBg } from './components/AnimatedMapBg';
-import { GoogleDialog } from './components/GoogleDialog';
 import { MobileLogin } from './mobile/MobileLogin';
-import { ForgotScreen } from './screens/ForgotScreen';
-import { RegisterScreen } from './screens/RegisterScreen';
-import { ResetScreen } from './screens/ResetScreen';
-import { VerifyScreen } from './screens/VerifyScreen';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
+
+const GoogleDialog = lazy(() => import('./components/GoogleDialog').then((m) => ({ default: m.GoogleDialog })));
+const ForgotScreen = lazy(() => import('./screens/ForgotScreen').then((m) => ({ default: m.ForgotScreen })));
+const RegisterScreen = lazy(() => import('./screens/RegisterScreen').then((m) => ({ default: m.RegisterScreen })));
+const ResetScreen = lazy(() => import('./screens/ResetScreen').then((m) => ({ default: m.ResetScreen })));
+const VerifyScreen = lazy(() => import('./screens/VerifyScreen').then((m) => ({ default: m.VerifyScreen })));
 
 const BASE = import.meta.env.BASE_URL;
 const DEFAULT_MASKS = { email: 'yo•••@example.com', phone: '+855 •• ••• 482' };
@@ -21,6 +23,7 @@ function maskEmail(email: string): string {
 /** The sign-in, register, recovery and verification screens. */
 export function LoginPage() {
   const screen = useAuthScreen();
+  const theme = useTheme();
   const [googleOpen, setGoogleOpen] = useState(false);
   const [recoveryFlow, setRecoveryFlow] = useState(false);
   const [masks, setMasks] = useState(DEFAULT_MASKS);
@@ -30,11 +33,11 @@ export function LoginPage() {
     document.documentElement.lang = 'en';
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
-    meta?.setAttribute('content', '#f3f6fb');
+    meta?.setAttribute('content', theme.isDark ? '#07111e' : '#eef3f8');
     return () => {
       if (previous) meta?.setAttribute('content', previous);
     };
-  }, [screen]);
+  }, [screen, theme.isDark]);
 
   const notify = (message: string) => {
     const id = Date.now();
@@ -54,7 +57,27 @@ export function LoginPage() {
   return (
     <>
       <style>{mobileCss}</style>
-      <AnimatedMapBg />
+      <AnimatedMapBg theme={theme.theme} />
+
+      <button
+        type="button"
+        className="m-theme-toggle"
+        onClick={theme.toggle}
+        aria-label={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      >
+        {theme.isDark ? (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        ) : (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        )}
+        <span>{theme.isDark ? 'Day' : 'Night'}</span>
+      </button>
 
       {screen === 'login' ? (
         <MobileLogin />
@@ -66,27 +89,29 @@ export function LoginPage() {
                 <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
               </div>
               <div className="m-card-sep" aria-hidden="true" />
-              <RegisterScreen
-                active={screen === 'register'}
-                onGoogle={() => setGoogleOpen(true)}
-                onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
-              />
-              <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
-              <VerifyScreen
-                channel="email"
-                active={screen === 'verify-email'}
-                masked={masks.email}
-                recoveryFlow={recoveryFlow}
-                onResend={() => notify('A new 6-digit verification code has been sent.')}
-              />
-              <VerifyScreen
-                channel="phone"
-                active={screen === 'verify-phone'}
-                masked={masks.phone}
-                recoveryFlow={recoveryFlow}
-                onResend={() => notify('A new 6-digit SMS verification code has been sent.')}
-              />
-              <ResetScreen active={screen === 'reset'} />
+              <Suspense fallback={null}>
+                <RegisterScreen
+                  active={screen === 'register'}
+                  onGoogle={() => setGoogleOpen(true)}
+                  onLegal={(name) => notify(`${name} are not connected in this prototype.`)}
+                />
+                <ForgotScreen active={screen === 'forgot'} onRequested={onRecovery} />
+                <VerifyScreen
+                  channel="email"
+                  active={screen === 'verify-email'}
+                  masked={masks.email}
+                  recoveryFlow={recoveryFlow}
+                  onResend={() => notify('A new 6-digit verification code has been sent.')}
+                />
+                <VerifyScreen
+                  channel="phone"
+                  active={screen === 'verify-phone'}
+                  masked={masks.phone}
+                  recoveryFlow={recoveryFlow}
+                  onResend={() => notify('A new 6-digit SMS verification code has been sent.')}
+                />
+                <ResetScreen active={screen === 'reset'} />
+              </Suspense>
             </section>
           </main>
 
@@ -97,7 +122,11 @@ export function LoginPage() {
               </div>
             ))}
           </div>
-          <GoogleDialog open={googleOpen} onClose={() => setGoogleOpen(false)} />
+          {googleOpen && (
+            <Suspense fallback={null}>
+              <GoogleDialog open={googleOpen} onClose={() => setGoogleOpen(false)} />
+            </Suspense>
+          )}
         </>
       )}
     </>

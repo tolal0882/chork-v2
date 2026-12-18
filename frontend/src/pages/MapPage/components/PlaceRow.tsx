@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import { SHICON } from '../../../data/places';
@@ -16,7 +16,7 @@ interface PlaceRowProps {
 }
 
 /** One tappable result row for a place, shelter or flood spot. */
-export function PlaceRow({ target, right, onOpen }: PlaceRowProps) {
+export const PlaceRow = memo(function PlaceRow({ target, right, onOpen }: PlaceRowProps) {
   const view = useView();
   const { copy, step } = view;
   const record = view.resolve(target);
@@ -53,4 +53,4 @@ export function PlaceRow({ target, right, onOpen }: PlaceRowProps) {
       <span className="r">{right ?? view.distance(record)}</span>
     </button>
   );
-}
+});

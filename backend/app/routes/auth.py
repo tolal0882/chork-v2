@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -135,7 +136,7 @@ async def login(request: Request, payload: SignInRequest):
                 status_code=503,
                 content={"ok": False, "code": "service_unavailable", "access_token": None},
             )
-        if row is None or not verify_password(row["password"], payload.secret):
+        if row is None or not await asyncio.to_thread(verify_password, row["password"], payload.secret):
             return {"ok": False, "code": "invalid_credentials", "access_token": None}
         subject = (row["email"] or ident).lower()
         return {
@@ -154,7 +155,7 @@ async def login(request: Request, payload: SignInRequest):
         ),
         None,
     )
-    if user is None or not verify_password(user.get("password"), payload.secret):
+    if user is None or not await asyncio.to_thread(verify_password, user.get("password"), payload.secret):
         return {"ok": False, "code": "invalid_credentials", "access_token": None}
 
     return {
@@ -178,7 +179,7 @@ async def register(request: Request, payload: RegisterRequest):
     if len(password.strip()) < 6:
         return {"ok": False, "code": "weak_password", "access_token": None}
 
-    pw_hash = hash_password(password)
+    pw_hash = await asyncio.to_thread(hash_password, password)
 
     if st.db is not None:
         try:
@@ -349,7 +350,7 @@ async def reset(request: Request, payload: ResetRequest):
     if not target:
         return {"ok": False, "code": "invalid_reset_token", "access_token": None}
 
-    pw_hash = hash_password(payload.secret)
+    pw_hash = await asyncio.to_thread(hash_password, payload.secret)
 
     if st.db is not None:
         try:

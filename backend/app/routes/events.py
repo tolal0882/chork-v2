@@ -1,8 +1,9 @@
+import asyncio
 import json
 import math
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.routes.auth import verify_bearer_token
@@ -56,8 +57,9 @@ async def track(request: Request, req: TrackEventRequest) -> dict:
     if len(payload_str.encode("utf-8")) > _MAX_PAYLOAD_BYTES:
         raise HTTPException(status_code=413, detail="payload exceeds maximum allowed size")
 
-    stored_postgres = False
-    if st.db is not None:
+    async def _store_postgres() -> bool:
+        if st.db is None:
+            return False
         try:
             await st.db.execute(
                 "INSERT INTO user_events (session_id, action, lat, lng, payload) VALUES ($1, $2, $3, $4, $5)",
@@ -67,12 +69,13 @@ async def track(request: Request, req: TrackEventRequest) -> dict:
                 req.lng,
                 payload_str,
             )
-            stored_postgres = True
+            return True
         except Exception:
-            pass
+            return False
 
-    stored_redis = False
-    if st.redis is not None:
+    async def _store_redis() -> bool:
+        if st.redis is None:
+            return False
         try:
             entry = json.dumps({
                 "session_id": session_id,
@@ -81,19 +84,24 @@ async def track(request: Request, req: TrackEventRequest) -> dict:
                 "lng": req.lng,
                 "payload": req.payload,
             }, allow_nan=False)
-            await st.redis.lpush("chrok:events:recent", entry)
-            await st.redis.ltrim("chrok:events:recent", 0, 49)
-            stored_redis = True
+            async with st.redis.pipeline(transaction=False) as pipe:
+                pipe.lpush("chrok:events:recent", entry)
+                pipe.ltrim("chrok:events:recent", 0, 49)
+                await pipe.execute()
+            return True
         except Exception:
-            pass
+            return False
+
+    stored_postgres, stored_redis = await asyncio.gather(_store_postgres(), _store_redis())
 
     return {"ok": True, "stored_postgres": stored_postgres, "stored_redis": stored_redis}
 
 
 @router.get("/recent")
-async def recent(request: Request) -> list[dict]:
+async def recent(request: Request, response: Response) -> list[dict]:
     if verify_bearer_token(request) is None:
         raise HTTPException(status_code=401, detail="authentication_required")
+    response.headers["Cache-Control"] = "no-store"
 
     st = request.app.state.chrok
     if st.redis is not None:

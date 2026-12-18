@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { Icon } from '../../../components/Icon';
 import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
 import { distanceMeters } from '../../../lib/geometry';
@@ -36,12 +37,12 @@ function nearestSpot(record: PlaceRecord): FloodSpot | null {
 }
 
 /** Place detail: title, flood status, actions, and the 4-step depth forecast. */
-export function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep, onSelectMode }: PlacePanelProps) {
+export const PlacePanel = memo(function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep, onSelectMode }: PlacePanelProps) {
   const view = useView();
   const { copy, step } = view;
   const record = view.resolve(target);
   const kind = target.kind;
-  const spot = kind === 's' ? (record as FloodSpot) : nearestSpot(record);
+  const spot = useMemo(() => (kind === 's' ? (record as FloodSpot) : nearestSpot(record)), [kind, record]);
   const currentDepth = spot ? (spot.d[step] ?? 0) : 0;
   const level = levelOf(currentDepth);
   const subtitle =
@@ -110,4 +111,4 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
       )}
     </>
   );
-}
+});

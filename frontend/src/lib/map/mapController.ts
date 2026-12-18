@@ -61,8 +61,14 @@ export function createMapController(env: MapEnv) {
   let styleRequestId = 0;
   let watchdog = 0;
   let frameHandle = 0;
+  let idleTimer = 0;
   let resizeObserver: ResizeObserver | null = null;
   let detachZoomListeners: (() => void) | null = null;
+  let detachVisibilityListener: (() => void) | null = null;
+  let compassNeedle: HTMLElement | null = null;
+  let compassButton: HTMLElement | null = null;
+  let lastCompassBearing = '';
+  let lastCompassPressed: boolean | null = null;
   const rider: Rider = { marker: null, latLng: null };
   const getMap = () => map;
 
@@ -90,15 +96,108 @@ export function createMapController(env: MapEnv) {
     if (element) element.innerHTML = `<div class="map-fallback">${iconSvg('cube')}<b>${env.copy().mapUnavailable}</b></div>`;
   };
 
+  function stopLoop(): void {
+    if (frameHandle) {
+      cancelAnimationFrame(frameHandle);
+      frameHandle = 0;
+    }
+    if (idleTimer) {
+      window.clearTimeout(idleTimer);
+      idleTimer = 0;
+    }
+  }
+
+  function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function runNavFrame(timestamp: number): void {
+    frameHandle = 0;
+    if (!map || (typeof document !== 'undefined' && document.hidden)) return;
+    const state = env.getState();
+    const nav = env.getNav();
+    if (state.view === 'nav' && nav.path) {
+      const active = sim.tick(timestamp);
+      if (env.getState().view === 'nav' && env.getNav().path) {
+        if (active) {
+          frameHandle = requestAnimationFrame(runNavFrame);
+        } else {
+          idleTimer = window.setTimeout(() => {
+            idleTimer = 0;
+            scheduleLoop();
+          }, 100);
+        }
+        return;
+      }
+    }
+    scheduleLoop();
+  }
+
+  function runRadarFrame(timestamp: number): void {
+    frameHandle = 0;
+    if (!map || !ready || (typeof document !== 'undefined' && document.hidden)) return;
+    if (!radar.isVisible()) return;
+    radar.tick(map, timestamp);
+    scheduleLoop();
+  }
+
+  function scheduleLoop(immediateNav = false): void {
+    if (!map) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      stopLoop();
+      return;
+    }
+    const state = env.getState();
+    const nav = env.getNav();
+    const inNav = state.view === 'nav' && Boolean(nav.path);
+    const radarOn = ready && radar.isVisible() && !prefersReducedMotion();
+
+    if (inNav) {
+      if (immediateNav && idleTimer) {
+        window.clearTimeout(idleTimer);
+        idleTimer = 0;
+      }
+      if (!frameHandle && !idleTimer) {
+        frameHandle = requestAnimationFrame(runNavFrame);
+      }
+      return;
+    }
+
+    if (radarOn) {
+      if (!frameHandle && !idleTimer) {
+        idleTimer = window.setTimeout(() => {
+          idleTimer = 0;
+          if (!map || (typeof document !== 'undefined' && document.hidden)) return;
+          if (env.getState().view === 'nav' && env.getNav().path) {
+            scheduleLoop(true);
+          } else if (ready && radar.isVisible() && !prefersReducedMotion()) {
+            frameHandle = requestAnimationFrame(runRadarFrame);
+          }
+        }, 100);
+      }
+      return;
+    }
+
+    stopLoop();
+  }
+
+  function wakeNav(): void {
+    if (env.getState().view === 'nav' && env.getNav().path) {
+      scheduleLoop(true);
+    }
+  }
+
   function fallback(): void {
     if (failed) return;
     failed = true;
     ready = false;
     clearTimeout(watchdog);
-    cancelAnimationFrame(frameHandle);
+    stopLoop();
     stopLiveTrafficPolling();
     stopRippleAnimation();
     cancelRouteAnimation();
+    detachVisibilityListener?.();
+    detachVisibilityListener = null;
     detachZoomListeners?.();
     detachZoomListeners = null;
     resizeObserver?.disconnect();
@@ -119,17 +218,35 @@ export function createMapController(env: MapEnv) {
 
   function updateCompass(): void {
     if (!map) return;
-    const needle = document.getElementById('cmpS');
-    if (needle) {
-      needle.style.transformOrigin = '12px 12px';
-      needle.style.transform = `rotate(${-map.getBearing()}deg)`;
+    if (!compassNeedle || !compassNeedle.isConnected) {
+      compassNeedle = document.getElementById('cmpS');
+      if (compassNeedle) compassNeedle.style.transformOrigin = '12px 12px';
+      lastCompassBearing = '';
     }
-    document.getElementById('compass')?.setAttribute('aria-pressed', String(map.getPitch() > 8));
+    if (compassNeedle) {
+      const bearing = (-map.getBearing()).toFixed(2);
+      if (bearing !== lastCompassBearing) {
+        compassNeedle.style.transform = `rotate(${bearing}deg)`;
+        lastCompassBearing = bearing;
+      }
+    }
+    if (!compassButton || !compassButton.isConnected) {
+      compassButton = document.getElementById('compass');
+      lastCompassPressed = null;
+    }
+    if (compassButton) {
+      const pressed = map.getPitch() > 8;
+      if (pressed !== lastCompassPressed) {
+        compassButton.setAttribute('aria-pressed', String(pressed));
+        lastCompassPressed = pressed;
+      }
+    }
   }
 
   function draw(): void {
     if (!map && !init()) return;
     scene.draw();
+    scheduleLoop();
   }
 
   function onStyleLoad(): void {
@@ -242,16 +359,26 @@ export function createMapController(env: MapEnv) {
     });
     instance.on('dragstart', () => {
       env.callbacks.userPanned();
+      wakeNav();
     });
     const canvasContainer = instance.getCanvasContainer();
     const onWheel = () => {
-      if (env.getState().view === 'nav') sim.notifyUserZoom(450);
+      if (env.getState().view === 'nav') {
+        sim.notifyUserZoom(450);
+        wakeNav();
+      }
     };
     const onDblClick = () => {
-      if (env.getState().view === 'nav') sim.notifyUserZoom(500);
+      if (env.getState().view === 'nav') {
+        sim.notifyUserZoom(500);
+        wakeNav();
+      }
     };
     const onTouchStart = (e: TouchEvent) => {
-      if (env.getState().view === 'nav' && e.touches.length >= 2) sim.setMultiTouch(true);
+      if (env.getState().view === 'nav' && e.touches.length >= 2) {
+        sim.setMultiTouch(true);
+        wakeNav();
+      }
     };
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) sim.setMultiTouch(false);
@@ -270,7 +397,10 @@ export function createMapController(env: MapEnv) {
     };
     instance.on('zoomstart', (e) => {
       if (!e.originalEvent) return;
-      if (env.getState().view === 'nav') sim.notifyUserZoom(450);
+      if (env.getState().view === 'nav') {
+        sim.notifyUserZoom(450);
+        wakeNav();
+      }
     });
     instance.on('zoomend', () => {
       if (env.getState().view === 'nav') sim.syncZoom();
@@ -280,19 +410,26 @@ export function createMapController(env: MapEnv) {
       if (targetEl && targetEl.closest('.maplibregl-marker')) return;
       env.callbacks.mapClicked([event.lngLat.lat, event.lngLat.lng]);
     });
-    instance.on('rotate', updateCompass);
+    instance.on('rotate', () => {
+      updateCompass();
+      wakeNav();
+    });
     instance.on('pitch', updateCompass);
     resizeObserver = new ResizeObserver(() => map?.resize());
     resizeObserver.observe(element);
     watchdog = window.setTimeout(() => {
       if (!ready && map && !failed) fallback();
     }, STYLE_TIMEOUT_MS);
-    const frame = (timestamp: number) => {
-      frameHandle = requestAnimationFrame(frame);
-      sim.tick(timestamp);
-      if (ready) radar.tick(map, timestamp);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        scheduleLoop(true);
+      }
     };
-    frameHandle = requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    detachVisibilityListener = () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    scheduleLoop();
     return true;
   }
 
@@ -306,15 +443,18 @@ export function createMapController(env: MapEnv) {
     baseMapStyle = wantedStyle;
     ready = false;
     radar.reset();
+    scheduleLoop();
     applyThemeStyle(wantedStyle, wantedTheme);
   }
 
   function destroy(): void {
     clearTimeout(watchdog);
-    cancelAnimationFrame(frameHandle);
+    stopLoop();
     stopLiveTrafficPolling();
     stopRippleAnimation();
     cancelRouteAnimation();
+    detachVisibilityListener?.();
+    detachVisibilityListener = null;
     detachZoomListeners?.();
     detachZoomListeners = null;
     resizeObserver?.disconnect();
@@ -337,6 +477,7 @@ export function createMapController(env: MapEnv) {
     beginNavigation(): boolean {
       if (!map && !init()) return false;
       sim.begin();
+      scheduleLoop(true);
       return true;
     },
     destroy,

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import time
 from contextlib import asynccontextmanager
 
@@ -8,9 +9,11 @@ import httpx
 from chrok_core import ChrokEngine
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.config import Config
 from app.routes import auth, events, flood, health, places, routes, traffic
+from app.services.cache import CachedPayload, TTLCache, make_cached_payload
 from app.services.db import init_postgres, init_redis
 from app.services.poi_search import PoiSearch
 from app.services.weather import fallback_nowcast, phnom_penh_time, refresh_rain_nowcast
@@ -20,27 +23,38 @@ logger = logging.getLogger("chrok.app")
 
 
 class AppRuntime:
-    def __init__(self, cfg: Config, engine: ChrokEngine, pois: PoiSearch):
+    def __init__(self, cfg: Config, engine: ChrokEngine, pois: PoiSearch, *, demo_password_hash: str | None = None):
         self.cfg = cfg
         self.engine = engine
         self.stats = json.loads(engine.stats())
         self.pois = pois
-        self.http = httpx.AsyncClient()
+        self.http = httpx.AsyncClient(
+            timeout=8.0,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
         self.db = None
         self.redis = None
+        self.cache = TTLCache(maxsize=512)
+        self.seed_places_entry: CachedPayload = make_cached_payload(engine.get_seed_places(), math.inf)
         self.users: dict[str, dict] = {
             "demo@chrok.app": {
                 "full_name": "Demo Rider",
                 "username": "demo",
                 "email": "demo@chrok.app",
                 "phone": "12345678",
-                "password": auth.hash_password("demo"),
+                "password": demo_password_hash or auth.hash_password("demo"),
             }
         }
         self.otps: dict[str, dict] = {}
         self.reset_tokens: dict[str, dict] = {}
         self.rain_nowcast = fallback_nowcast(self.stats["hourly_mean_mm_hr"])
         self.rain_fetched_at: float = 0.0
+        self.rain_version: int = 0
+        self.rain_nowcast_entry: CachedPayload = make_cached_payload(
+            json.dumps(self.rain_nowcast, separators=(",", ":")),
+            20.0,
+            version=0,
+        )
         self.last_rain_observed_at: str | None = None
         self.rain_lock = asyncio.Lock()
         self.online_rain_bias: float = 0.0
@@ -97,11 +111,16 @@ async def live_weather_loop(st: AppRuntime) -> None:
 async def lifespan(app: FastAPI):
     cfg = _cfg_boot
     t0 = time.perf_counter()
-    engine = ChrokEngine(str(cfg.models_dir))
-    pois = PoiSearch(cfg.models_dir / "phnom_penh_pois.sqlite")
-    st = AppRuntime(cfg, engine, pois)
-    st.db = await init_postgres(cfg.database_url)
-    st.redis = await init_redis(cfg.redis_url)
+    engine, pois, demo_hash = await asyncio.gather(
+        asyncio.to_thread(ChrokEngine, str(cfg.models_dir)),
+        asyncio.to_thread(PoiSearch, cfg.models_dir / "phnom_penh_pois.sqlite"),
+        asyncio.to_thread(auth.hash_password, "demo"),
+    )
+    st = AppRuntime(cfg, engine, pois, demo_password_hash=demo_hash)
+    st.db, st.redis = await asyncio.gather(
+        init_postgres(cfg.database_url),
+        init_redis(cfg.redis_url),
+    )
     app.state.chrok = st
 
     load_ms = (time.perf_counter() - t0) * 1000.0
@@ -132,12 +151,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Chrok Phnom Penh Flood & Routing API", version="2.0.0", lifespan=lifespan)
 
 _cfg_boot = Config.from_env()
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(_cfg_boot.cors_origins),
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Route-Time-Ms"],
+    expose_headers=["X-Route-Time-Ms", "ETag"],
 )
 
 app.include_router(health.router)

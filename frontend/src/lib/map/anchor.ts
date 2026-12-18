@@ -4,26 +4,25 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
  * Overlay anchor: above the basemap's 3D massing and road network but below the
  * label symbols, so flood/rain paint streets without covering place names.
  */
-function firstSymbolId(map: MapLibreMap): string | undefined {
-  try {
-    return (map.getStyle().layers || []).find((layer) => layer.type === 'symbol')?.id;
-  } catch {
-    return undefined;
-  }
-}
-
 export function labelAnchorId(map: MapLibreMap): string | undefined {
   try {
     const layers = map.getStyle().layers || [];
     let lastLine = -1;
-    layers.forEach((layer, index) => {
-      if (layer.type === 'line') lastLine = index;
-    });
-    if (lastLine >= 0) {
-      const symbol = layers.slice(lastLine + 1).find((layer) => layer.type === 'symbol');
-      if (symbol) return symbol.id;
+    let firstSymbol: string | undefined;
+    for (let i = 0; i < layers.length; i += 1) {
+      const layer = layers[i];
+      if (layer.type === 'symbol' && firstSymbol === undefined) {
+        firstSymbol = layer.id;
+      } else if (layer.type === 'line') {
+        lastLine = i;
+      }
     }
-    return firstSymbolId(map);
+    if (lastLine >= 0) {
+      for (let i = lastLine + 1; i < layers.length; i += 1) {
+        if (layers[i].type === 'symbol') return layers[i].id;
+      }
+    }
+    return firstSymbol;
   } catch {
     return undefined;
   }

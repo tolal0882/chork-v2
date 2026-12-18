@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { Icon } from '../../../components/Icon';
 import { COMPASS_SVG } from '../../../components/icons';
 import type { IconName } from '../../../components/icons';
-import type { AppState, LayerName } from '../../../types';
-import { useView } from '../ViewContext';
+import type { LayerName } from '../../../types';
+import { useLocale } from '../ViewContext';
 
 const LAYER_ROWS: [LayerName, IconName, 'lTrafficShort' | 'lPlaces' | 'l3d' | 'lRadar'][] = [
   ['traffic', 'car', 'lTrafficShort'],
@@ -11,10 +12,15 @@ const LAYER_ROWS: [LayerName, IconName, 'lTrafficShort' | 'lPlaces' | 'l3d' | 'l
   ['radar', 'cloud', 'lRadar'],
 ];
 
+const COMPASS_HTML = { __html: COMPASS_SVG };
+const HIDDEN_FAB_STYLE = { opacity: 0, pointerEvents: 'none' } as const;
+
 export type LocateMode = 'idle' | 'located' | 'compass';
 
 interface MapControlsProps {
-  state: AppState;
+  hidden: boolean;
+  showLay: boolean;
+  lay: Record<LayerName, boolean>;
   wide: boolean;
   hideFabs: boolean;
   mapFailed: boolean;
@@ -25,26 +31,23 @@ interface MapControlsProps {
 }
 
 /** Right-hand buttons, the layers popover, and the combined Google Maps–style Locate/Compass button. */
-export function MapControls(props: MapControlsProps) {
-  const { state, locateMode } = props;
-  const { copy } = useView();
-  const { view } = state;
-  const searching = view === 'search';
-  const navigating = view === 'nav';
+export const MapControls = memo(function MapControls(props: MapControlsProps) {
+  const { hidden, showLay, lay, locateMode } = props;
+  const { copy } = useLocale();
 
   const locateLabel = locateMode === 'compass' ? copy.north : copy.yourLoc;
 
   return (
     <>
-      <div className="fab-r high" id="fabTop" hidden={searching || navigating}>
+      <div className="fab-r high" id="fabTop" hidden={hidden}>
         <button className="rb glass" id="layBtn" aria-label={copy.layers} onClick={props.onToggleLayerPanel}>
           <Icon name="layers" />
         </button>
       </div>
 
-      <div className="layers glass" id="layers" hidden={!state.showLay}>
+      <div className="layers glass" id="layers" hidden={!showLay}>
         <h3>{copy.layers}</h3>
-        <button className="lay trow" aria-pressed={state.lay.flood} aria-label={copy.lFlood} onClick={() => props.onToggleLayer('flood')}>
+        <button className="lay trow" aria-pressed={lay.flood} aria-label={copy.lFlood} onClick={() => props.onToggleLayer('flood')}>
           <span className="sq">
             <Icon name="drop" />
           </span>
@@ -55,7 +58,7 @@ export function MapControls(props: MapControlsProps) {
           <span className="sw" aria-hidden="true" />
         </button>
         {LAYER_ROWS.map(([name, icon, label]) => (
-          <button key={name} className="lay" aria-pressed={state.lay[name]} aria-label={copy[label]} onClick={() => props.onToggleLayer(name)}>
+          <button key={name} className="lay" aria-pressed={lay[name]} aria-label={copy[label]} onClick={() => props.onToggleLayer(name)}>
             <span className="sq">
               <Icon name={icon} />
             </span>
@@ -67,8 +70,8 @@ export function MapControls(props: MapControlsProps) {
       <div
         className="fab-r low"
         id="fabBot"
-        hidden={searching || navigating}
-        style={props.hideFabs ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        hidden={hidden}
+        style={props.hideFabs ? HIDDEN_FAB_STYLE : undefined}
       >
         <button
           className={`rb glass${locateMode !== 'idle' ? ' on' : ''}`}
@@ -79,7 +82,7 @@ export function MapControls(props: MapControlsProps) {
           onClick={props.onLocate}
         >
           {locateMode === 'compass' ? (
-            <span dangerouslySetInnerHTML={{ __html: COMPASS_SVG }} />
+            <span dangerouslySetInnerHTML={COMPASS_HTML} />
           ) : locateMode === 'located' ? (
             <Icon name="nav" />
           ) : (
@@ -89,4 +92,4 @@ export function MapControls(props: MapControlsProps) {
       </div>
     </>
   );
-}
+});

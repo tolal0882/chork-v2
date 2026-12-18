@@ -1,5 +1,5 @@
-import type { HTMLAttributes, ReactNode } from 'react';
-import { useView } from '../ViewContext';
+import { memo, type HTMLAttributes, type ReactNode } from 'react';
+import { useLocale } from '../ViewContext';
 
 interface SheetProps {
   hidden: boolean;
@@ -12,8 +12,8 @@ interface SheetProps {
 }
 
 /** The bottom sheet on phones and the left drawer on tablet and desktop. */
-export function Sheet({ hidden, dragging, compact = false, drawerOpen, handleProps, onToggleDrawer, children }: SheetProps) {
-  const { copy } = useView();
+export const Sheet = memo(function Sheet({ hidden, dragging, compact = false, drawerOpen, handleProps, onToggleDrawer, children }: SheetProps) {
+  const { copy } = useLocale();
   const label = drawerOpen ? copy.collapse : copy.expand;
   return (
     <div className={`sheet glass${dragging ? ' drag' : ''}`} id="sheet" data-compact={compact ? 'true' : 'false'} hidden={hidden}>
@@ -39,4 +39,4 @@ export function Sheet({ hidden, dragging, compact = false, drawerOpen, handlePro
       </div>
     </div>
   );
-}
+});

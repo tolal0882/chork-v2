@@ -8,6 +8,109 @@ function authHeaders(extra?: Record<string, string>): Record<string, string> {
   return headers;
 }
 
+function cacheScope(): string {
+  const token = readSession()?.accessToken;
+  return token ? token.slice(-10) : 'anon';
+}
+
+const MAX_CACHE_ENTRIES = 120;
+const inFlight = new Map<string, Promise<unknown>>();
+const ttlCache = new Map<string, { expiresAt: number; value: unknown }>();
+
+function getCached<T>(key: string): T | undefined {
+  const entry = ttlCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    ttlCache.delete(key);
+    return undefined;
+  }
+  return entry.value as T;
+}
+
+function setCached(key: string, value: unknown, ttlMs: number): void {
+  if (ttlMs <= 0 || value === null || value === undefined) return;
+  if (ttlCache.size >= MAX_CACHE_ENTRIES) {
+    const now = Date.now();
+    for (const [k, v] of ttlCache) {
+      if (now > v.expiresAt) ttlCache.delete(k);
+    }
+    if (ttlCache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = ttlCache.keys().next().value;
+      if (oldest !== undefined) ttlCache.delete(oldest);
+    }
+  }
+  ttlCache.set(key, { expiresAt: Date.now() + ttlMs, value });
+}
+
+export function clearApiCache(): void {
+  ttlCache.clear();
+}
+
+/**
+ * Runs a polling task on `intervalMs` while the page is visible, pausing
+ * background network timers whenever `document.hidden` becomes true and
+ * refreshing immediately upon return if `intervalMs` has elapsed.
+ */
+export function startVisibilityPolling(
+  task: () => void,
+  intervalMs: number,
+  options: { runImmediately?: boolean } = {},
+): () => void {
+  const { runImmediately = true } = options;
+  let timer: number | null = null;
+  let lastRunAt = 0;
+  let stopped = false;
+
+  const invoke = () => {
+    if (stopped) return;
+    lastRunAt = Date.now();
+    task();
+  };
+
+  const stopTimer = () => {
+    if (timer !== null) {
+      window.clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const startTimer = () => {
+    stopTimer();
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    timer = window.setInterval(invoke, intervalMs);
+  };
+
+  const onVisibilityChange = () => {
+    if (stopped) return;
+    if (document.hidden) {
+      stopTimer();
+      return;
+    }
+    if (Date.now() - lastRunAt >= intervalMs) {
+      invoke();
+    }
+    startTimer();
+  };
+
+  if (typeof document === 'undefined' || !document.hidden) {
+    if (runImmediately) invoke();
+    startTimer();
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
+  return () => {
+    stopped = true;
+    stopTimer();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+  };
+}
+
 export interface RainNowcastResponse {
   mm_per_hr: number;
   steps_mm_per_hr: number[];
@@ -88,26 +191,44 @@ export interface RemotePlace {
   elevation_m: number;
 }
 
-async function getJson<T>(path: string): Promise<T | null> {
+async function getJson<T>(path: string, ttlMs = 0): Promise<T | null> {
   if (!CONFIG.apiBaseUrl) return null;
-  try {
-    const res = await fetch(`${CONFIG.apiBaseUrl}${path}`, { headers: authHeaders() });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+  const key = `GET:${cacheScope()}:${path}`;
+  if (ttlMs > 0) {
+    const cached = getCached<T>(key);
+    if (cached !== undefined) return cached;
   }
+  const existing = inFlight.get(key);
+  if (existing) return existing as Promise<T | null>;
+
+  const req = (async (): Promise<T | null> => {
+    try {
+      const res = await fetch(`${CONFIG.apiBaseUrl}${path}`, { headers: authHeaders() });
+      if (!res.ok) return null;
+      const data = (await res.json()) as T;
+      if (ttlMs > 0 && data !== null) setCached(key, data, ttlMs);
+      return data;
+    } catch {
+      return null;
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+
+  inFlight.set(key, req);
+  return req;
 }
 
-export const fetchRainNowcast = () => getJson<RainNowcastResponse>('/flood/rain');
-export const fetchFloodSpots = () => getJson<RemoteFloodSpot[]>('/flood/spots');
-export const fetchFloodImpact = (step = 0) => getJson<RemoteFloodImpactZone[]>(`/flood/impact?step=${step}`);
-export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`);
+export const fetchRainNowcast = () => getJson<RainNowcastResponse>('/flood/rain', 10_000);
+export const fetchFloodSpots = () => getJson<RemoteFloodSpot[]>('/flood/spots', 10_000);
+export const fetchFloodImpact = (step = 0) => getJson<RemoteFloodImpactZone[]>(`/flood/impact?step=${step}`, 12_000);
+export const fetchTrafficSegments = (step = 0) => getJson<RemoteTrafficSegment[]>(`/traffic/segments?step=${step}`, 12_000);
 export const searchLivePlaces = (query: string, limit = 25) =>
-  getJson<RemotePlace[]>(`/places/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+  getJson<RemotePlace[]>(`/places/search?q=${encodeURIComponent(query.trim())}&limit=${limit}`, 30_000);
 export const fetchNearbyPlaces = (lat: number, lng: number, category?: string, limit = 25) =>
   getJson<RemotePlace[]>(
     `/places/nearby?lat=${lat}&lng=${lng}&limit=${limit}${category ? `&category=${encodeURIComponent(category)}` : ''}`,
+    30_000,
   );
 
 export async function planLiveRoute(body: {
@@ -119,17 +240,32 @@ export async function planLiveRoute(body: {
   step: number;
 }): Promise<RemoteRouteOption[] | null> {
   if (!CONFIG.apiBaseUrl) return null;
-  try {
-    const res = await fetch(`${CONFIG.apiBaseUrl}/routes/plan`, {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as RemoteRouteOption[];
-  } catch {
-    return null;
-  }
+  const key = `POST:${cacheScope()}:/routes/plan:${body.origin_lat.toFixed(5)},${body.origin_lng.toFixed(5)}->${body.dest_lat.toFixed(5)},${body.dest_lng.toFixed(5)}:${body.vehicle}:${body.step}`;
+  const cached = getCached<RemoteRouteOption[]>(key);
+  if (cached !== undefined) return cached;
+  const existing = inFlight.get(key);
+  if (existing) return existing as Promise<RemoteRouteOption[] | null>;
+
+  const req = (async (): Promise<RemoteRouteOption[] | null> => {
+    try {
+      const res = await fetch(`${CONFIG.apiBaseUrl}/routes/plan`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as RemoteRouteOption[];
+      if (data?.length) setCached(key, data, 8_000);
+      return data;
+    } catch {
+      return null;
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+
+  inFlight.set(key, req);
+  return req;
 }
 
 function getTelemetrySessionId(): string {

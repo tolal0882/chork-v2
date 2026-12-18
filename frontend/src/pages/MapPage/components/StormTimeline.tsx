@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Icon } from '../../../components/Icon';
 import { FORECAST_STEPS, LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
 import { spots } from '../../../services/floodData';
@@ -20,13 +20,17 @@ interface StormTimelineProps {
   onSelect: (step: number) => void;
 }
 
+const CHART_W = 160;
+const CHART_H = 18;
+const yOf = (v: number) => CHART_H - v * (CHART_H - 5) - 2.5;
+
 /**
  * Compact draggable flood-prediction timeline (Now -> +60m).
  * The curve reflects actual predicted street flood depth across Phnom Penh
  * and the thumb rides directly along the curve.
  */
-export function StormTimeline({ hidden, stow, view, onSelect }: StormTimelineProps) {
-  const { copy, step } = useView();
+export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, onSelect }: StormTimelineProps) {
+  const { copy, step, floodRev } = useView();
   const trackRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [compact, setCompact] = useState(true);
@@ -65,23 +69,23 @@ export function StormTimeline({ hidden, stow, view, onSelect }: StormTimelinePro
   };
 
   // Peak predicted flood depth across Phnom Penh at each 15-minute step
-  const stepDepths = FORECAST_STEPS.map((s) => spots.reduce((mx, sp) => Math.max(mx, sp.d[s] ?? 0), 0));
-  const peakDepth = Math.max(40, ...stepDepths);
-  const normalized = stepDepths.map((d) => Math.min(1, d / peakDepth));
+  const { stepDepths, normalized, linePath, areaPath } = useMemo(() => {
+    const sd = FORECAST_STEPS.map((s) => spots.reduce((mx, sp) => Math.max(mx, sp.d[s] ?? 0), 0));
+    const peak = Math.max(40, ...sd);
+    const norm = sd.map((d) => Math.min(1, d / peak));
+    const pts = norm.map((v, i) => [(i / (norm.length - 1)) * CHART_W, yOf(v)]);
+    const line = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+    const area = `${line} L ${CHART_W} ${CHART_H} L 0 ${CHART_H} Z`;
+    return { stepDepths: sd, normalized: norm, linePath: line, areaPath: area };
+  }, [floodRev]);
 
   const currentDepth = stepDepths[step] ?? 0;
   const level = levelOf(currentDepth);
   const timeLabel = step === 0 ? copy.now : `+${step * 15}m`;
   const floodLabel = `${currentDepth} cm · ${level === 'safe' ? copy.plovChrok : copy[level]}`;
 
-  const w = 160;
-  const h = 18;
-  const yOf = (v: number) => h - v * (h - 5) - 2.5;
-  const pts = normalized.map((v, i) => [(i / (normalized.length - 1)) * w, yOf(v)]);
-  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-  const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
-  const fillX = ratio * w;
-  const thumbTopPct = (yOf(sampleCurve(normalized, ratio)) / h) * 100;
+  const fillX = ratio * CHART_W;
+  const thumbTopPct = (yOf(sampleCurve(normalized, ratio)) / CHART_H) * 100;
 
   return (
     <div
@@ -145,10 +149,10 @@ export function StormTimeline({ hidden, stow, view, onSelect }: StormTimelinePro
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="rain-tl-svg" aria-hidden="true">
+            <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" className="rain-tl-svg" aria-hidden="true">
               <defs>
                 <clipPath id="rainTlClip">
-                  <rect x="0" y="0" width={fillX} height={h} />
+                  <rect x="0" y="0" width={fillX} height={CHART_H} />
                 </clipPath>
               </defs>
               <path d={areaPath} className="rain-tl-bg" />
@@ -168,4 +172,4 @@ export function StormTimeline({ hidden, stow, view, onSelect }: StormTimelinePro
       </div>
     </div>
   );
-}
+});
