@@ -2,9 +2,10 @@ import { useMemo, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import { extractManeuvers, type ManeuverKind } from '../../../lib/geometry';
-import { LIVE_HEADING, cardinalOf } from '../../../services/floodData';
+import { LIVE_HEADING, cardinalOf, spots } from '../../../services/floodData';
 import type { AppState, NavRuntime } from '../../../types';
 import { useView } from '../ViewContext';
+import { VehicleWaterGauge } from './VehicleWaterGauge';
 
 const MANEUVER_ICON: Record<ManeuverKind, IconName> = {
   straight: 'up',
@@ -25,10 +26,13 @@ interface NavHudProps {
   onRecenter: () => void;
 }
 
-/** Turn-by-turn instruction card, trip summary, and the recenter button. */
+/**
+ * Chrok's signature "Water ahead" HUD: next turn + live bike waterline gauge
+ * for the next flooded stretch ahead, with submerged teal trip summary below.
+ */
 export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
   const view = useView();
-  const { copy } = view;
+  const { copy, step } = view;
   const route = state.R;
   const path = nav.current.path;
   const progress = nav.current.progress;
@@ -43,15 +47,27 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
     const remainingMin = Math.max(0, Math.round(view.eta(route, state.sel) * (1 - progress)));
     const destination = view.nameOf(view.resolve(state.cur));
     const facing = LIVE_HEADING.deg !== null ? ` · ${cardinalOf(LIVE_HEADING.deg)} ${Math.round(LIVE_HEADING.deg)}°` : '';
+
+    // Determine water ahead for the active route at the current forecast step
+    const hitList = state.sel === 'fast' ? route.hitF : route.hitD;
+    const aheadWater = view.maxWater(route, state.sel);
+    const worstSpotIdx = hitList.reduce<number | null>((best, idx) => {
+      if (best === null) return idx;
+      return (spots[idx]?.d[step] ?? 0) > (spots[best]?.d[step] ?? 0) ? idx : best;
+    }, null);
+    const worstSpotName = worstSpotIdx !== null && spots[worstSpotIdx] ? view.nameOf(spots[worstSpotIdx]) : null;
+
     if (nav.current.arrived) {
       instruction = (
         <div className="nt">
-          <span className="ni">
-            <Icon name="flag" />
-          </span>
-          <div>
-            <div className="dist">{copy.arrived}</div>
-            <div className="st">{destination}</div>
+          <div className="nt-main">
+            <span className="ni">
+              <Icon name="flag" />
+            </span>
+            <div>
+              <div className="dist">{copy.arrived}</div>
+              <div className="st">{destination}</div>
+            </div>
           </div>
         </div>
       );
@@ -66,15 +82,29 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
           ? `${copy.turnArrive} ${destination}`
           : copy.turns[currentM.kind];
 
+      const isDry = aheadWater < 5;
+
       instruction = (
         <>
-          <div className="nt">
-            <span className="ni">
-              <Icon name={MANEUVER_ICON[currentM.kind]} />
-            </span>
-            <div>
-              <div className="dist">{view.formatMeters(toNext)}</div>
-              <div className="st">{label}</div>
+          <div className={`nt${isDry ? ' dry' : ' wet'}`}>
+            <div className="nt-main">
+              <span className="ni">
+                <Icon name={MANEUVER_ICON[currentM.kind]} />
+              </span>
+              <div className="nt-copy">
+                <div className="dist">{view.formatMeters(toNext)}</div>
+                <div className="st">{label}</div>
+              </div>
+            </div>
+            <div className="nt-water">
+              <div className="nt-water-info">
+                <span className="nt-water-kicker">{isDry ? copy.dryStretch : copy.waterAhead}</span>
+                <strong className="nt-water-depth">
+                  {isDry ? '0 cm' : `${aheadWater} cm`}
+                  {worstSpotName && !isDry ? <small> · {worstSpotName}</small> : null}
+                </strong>
+              </div>
+              <VehicleWaterGauge depthCm={aheadWater} mode={state.mode} compact />
             </div>
           </div>
           {nextM && (

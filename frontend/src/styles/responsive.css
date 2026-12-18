@@ -127,7 +127,8 @@
   .sheet{left:var(--railLeft);right:auto;top:calc(var(--railY,140px) + 10px);bottom:auto;width:var(--drawerW);height:auto;max-height:calc(100% - var(--railY,140px) - 26px - env(safe-area-inset-bottom,0px));box-sizing:border-box;border:1px solid var(--gedge);border-radius:24px;overflow:hidden;box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh);transition:height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
   .app[data-drawer="closed"] .sheet{top:calc(var(--railY,140px) + 10px);bottom:auto;height:58px;max-height:58px}
   .app[data-drawer="closed"] .sheet .pane{display:none}
-  .handle{display:flex;align-items:center;justify-content:center;min-height:52px;padding:4px 12px;cursor:pointer;touch-action:auto}
+  .handle{display:flex;align-items:center;justify-content:flex-end;min-height:44px;padding:4px 10px;cursor:pointer;touch-action:auto}
+  .handle i{display:none}
   .drawer-tog{display:grid}
   .pane{padding:2px 16px calc(18px + env(safe-area-inset-bottom,0px))}
 
@@ -136,7 +137,7 @@
   .fab-r{right:calc(16px + env(safe-area-inset-right,0px))}
   .fab-r.high{top:calc(16px + env(safe-area-inset-top,0px))}
   .fab-r.low{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-  .layers{right:calc(16px + env(safe-area-inset-right,0px) + 60px);top:calc(74px + env(safe-area-inset-top,0px));margin:0;width:min(360px,calc(100vw - var(--drawerW) - 124px))}
+  .layers{right:calc(16px + env(safe-area-inset-right,0px) + 60px);top:calc(16px + env(safe-area-inset-top,0px));margin:0;width:min(360px,calc(100vw - var(--drawerW) - 124px))}
 
   .attr{left:var(--mapLeft);bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:min(200px,calc(100vw - var(--mapLeft) - 140px));transition:left .28s,bottom .28s}
   .storm{left:var(--mapLeft);right:calc(96px + env(safe-area-inset-right,0px));margin-inline:auto;width:max-content;bottom:calc(16px + env(safe-area-inset-bottom,0px))}

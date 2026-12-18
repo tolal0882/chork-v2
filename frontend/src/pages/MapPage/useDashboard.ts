@@ -163,7 +163,7 @@ export function useDashboard() {
           if (spots[idx] && Array.isArray(item.depths_cm) && item.depths_cm.length >= 4) {
             const vals = item.depths_cm.slice(0, 5);
             while (vals.length < 5) vals.push(vals[vals.length - 1] ?? 0);
-            spots[idx].d = vals;
+            if (Math.max(...vals) > 0) spots[idx].d = vals;
           }
         });
         map()?.draw();

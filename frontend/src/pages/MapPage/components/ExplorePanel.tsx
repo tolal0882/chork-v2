@@ -106,7 +106,7 @@ export function ExplorePanel({ category, installAvailable, onOpen, onFocusLocati
         {copy.chips.map((label, index) => (
           <button
             key={label}
-            className="chip chip-expand"
+            className="chip chip-labeled"
             aria-pressed={category === index}
             aria-label={label}
             title={label}

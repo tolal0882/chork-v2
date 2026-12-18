@@ -44,6 +44,17 @@ export function useBottomSheet({ appRef, wide, view, onToggleDrawer }: SheetOpti
     return Math.ceil(handleEl.getBoundingClientRect().height + padTop + childrenH + totalGaps + padBot + 4);
   };
 
+  /** Measure the height from the top of #sheet down to right below the .acts row on Place view. */
+  const measurePlaceHeaderHeight = (): number | null => {
+    const sheetEl = document.getElementById('sheet');
+    const actsEl = document.querySelector('#pane .acts') as HTMLElement | null;
+    if (!sheetEl || !actsEl) return null;
+    const sheetTop = sheetEl.getBoundingClientRect().top;
+    const actsBottom = actsEl.getBoundingClientRect().bottom;
+    const h = Math.ceil(actsBottom - sheetTop + 16);
+    return h >= 140 ? h : null;
+  };
+
   /** Never let the phone sheet overlap the top search/directions bar, and never stretch past its real content (zero blank space). */
   const maxAllowedHeight = useCallback(
     (includeContentCap: boolean): number => {
@@ -76,8 +87,9 @@ export function useBottomSheet({ appRef, wide, view, onToggleDrawer }: SheetOpti
         const low = Math.min(cap, Math.round(height * 0.36));
         return [low, Math.max(low, cap)];
       }
-      // Pin / Place drawer: cap cleanly right where the content ends (zero blank space)
-      const low = Math.min(cap, Math.round(height * 0.36));
+      // Place drawer: low snap stops cleanly right below Directions / Start / Save / Share
+      const placeLow = measurePlaceHeaderHeight() ?? 194;
+      const low = Math.min(cap, placeLow);
       return [low, Math.max(low, cap)];
     },
     [appRef, wide, maxAllowedHeight],

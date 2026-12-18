@@ -27,6 +27,10 @@ export function MapPage() {
   const { view } = state;
 
   useEffect(() => {
+    document.title = 'Chrok · Waterline';
+  }, []);
+
+  useEffect(() => {
     if (!document.documentElement.dataset.theme) {
       document.documentElement.dataset.theme = dash.theme.theme;
     }
@@ -134,6 +138,7 @@ export function MapPage() {
               onAlert={commands.toggleAlert}
               onShare={commands.share}
               onSelectStep={(step) => commands.selectStep(step, false)}
+              onSelectMode={commands.selectMode}
             />
           )}
           {view === 'dir' && state.R && (

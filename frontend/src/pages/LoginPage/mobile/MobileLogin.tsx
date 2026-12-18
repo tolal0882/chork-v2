@@ -99,7 +99,7 @@ export function MobileLogin() {
                 <h1 id="mobileLoginTitle">Log in</h1>
                 <a className="m-forgot-inline" href="#forgot">Forgot password?</a>
               </div>
-              <p>Welcome back. Check your route before you ride.</p>
+              <p>Welcome back. Find your Plov Chrok dry route.</p>
             </div>
             <label className="m-field">
               <span className="m-label">Email or phone</span>

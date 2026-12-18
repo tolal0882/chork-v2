@@ -54,10 +54,10 @@ export function TopBar(props: TopBarProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [profileDetailOpen, setProfileDetailOpen] = useState(false);
 
-  /* Focus Log out when the menu opens; reset inline profile detail when closed. */
+  /* Focus the first safe control when the menu opens; reset inline profile detail when closed. */
   useEffect(() => {
     if (accountOpen) {
-      logoutRef.current?.focus();
+      menuRef.current?.querySelector<HTMLButtonElement>('#profileRowBtn')?.focus();
     } else {
       setProfileDetailOpen(false);
     }

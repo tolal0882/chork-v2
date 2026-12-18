@@ -5,6 +5,7 @@ import { spots } from '../../../services/floodData';
 import type { FloodSpot, Place, PlaceRecord, Ref, Shelter } from '../../../types';
 import { useView } from '../ViewContext';
 import { ForecastSegment } from './ForecastSegment';
+import { VehicleWaterGauge } from './VehicleWaterGauge';
 
 interface PlacePanelProps {
   target: Ref;
@@ -17,6 +18,7 @@ interface PlacePanelProps {
   onAlert: () => void;
   onShare: () => void;
   onSelectStep: (step: number) => void;
+  onSelectMode: (mode: number) => void;
 }
 
 function nearestSpot(record: PlaceRecord): FloodSpot | null {
@@ -34,7 +36,7 @@ function nearestSpot(record: PlaceRecord): FloodSpot | null {
 }
 
 /** Place detail: title, flood status, actions, and the 4-step depth forecast. */
-export function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep }: PlacePanelProps) {
+export function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep, onSelectMode }: PlacePanelProps) {
   const view = useView();
   const { copy, step } = view;
   const record = view.resolve(target);
@@ -46,7 +48,6 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
     kind === 'h' ? `${copy.type[(record as Shelter).ty]} · ${copy.open}` : kind === 's' ? copy.type.s : (record as Place).sub || copy.type.p;
   const isSaved = Boolean(saved[kind + target.i]);
   const alertOn = Boolean(alertsOn[target.i]);
-  const tallest = spot ? Math.max(45, ...spot.d) : 45;
 
   return (
     <>
@@ -103,22 +104,8 @@ export function PlacePanel({ target, saved, alertsOn, starting, onDirections, on
           <div className="sec">
             {copy.forecast} · {view.nameOf(spot)}
           </div>
-          <div className="bars">
-            {spot.d.map((depth, i) => (
-              <div className="bar" key={i}>
-                <b>{depth}</b>
-                <span
-                  style={{
-                    height: `${Math.max(4, (depth / tallest) * 60)}px`,
-                    background: LEVEL_COLOR[levelOf(depth)],
-                    opacity: i === step ? 1 : 0.45,
-                  }}
-                />
-                {i ? `+${i * 15}` : copy.now}
-              </div>
-            ))}
-          </div>
-          <ForecastSegment onSelect={onSelectStep} />
+          <VehicleWaterGauge depthCm={currentDepth} onSelectMode={onSelectMode} />
+          <ForecastSegment depths={spot.d} onSelect={onSelectStep} />
         </>
       )}
     </>

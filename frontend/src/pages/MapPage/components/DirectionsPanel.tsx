@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Icon } from '../../../components/Icon';
-import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { FORECAST_STEPS, LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
 import { routeTrafficTone } from '../../../lib/map/routeLayer';
 import { spots } from '../../../services/floodData';
 import type { RouteKind, RouteModel } from '../../../types';
@@ -69,9 +69,13 @@ export function DirectionsPanel({ route, selected, loading, onSelectRoute, onSel
   const isInitialLoading = Boolean(route.placeholder);
   const isBusy = Boolean(loading || isInitialLoading);
   const kinds = route.availableKinds?.length ? route.availableKinds : (['dry', 'fast'] as RouteKind[]);
+  const hitIndices = selected === 'fast' ? route.hitF : route.hitD;
+  const routeDepths = hitIndices.length
+    ? FORECAST_STEPS.map((s) => hitIndices.reduce((mx, idx) => Math.max(mx, spots[idx]?.d[s] ?? 0), 0))
+    : undefined;
   return (
     <>
-      <ForecastSegment onSelect={onSelectStep} />
+      <ForecastSegment depths={routeDepths} onSelect={onSelectStep} />
       {!isInitialLoading &&
         kinds.map((kind) => (
           <RouteCard key={kind} route={route} kind={kind} selected={selected} loading={loading} onSelect={onSelectRoute} />
