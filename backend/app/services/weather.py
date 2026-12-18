@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -88,13 +89,19 @@ async def refresh_rain_nowcast(app_state) -> dict:
             weather_code = int(current.get("weather_code") or 0)
             observed_at = str(current.get("time") or datetime.now(ICT).strftime("%Y-%m-%dT%H:%M"))
 
-            mlp_preds = app_state.engine.predict_rain_mlp(
-                r0, r1, r2, r0 + r1 + r2, r0 + r1 + r2 + r3 + r4 + r5, rh, temp, wind, hour_f, month
+            mlp_preds = await asyncio.to_thread(
+                app_state.engine.predict_rain_mlp,
+                r0, r1, r2, r0 + r1 + r2, r0 + r1 + r2 + r3 + r4 + r5, rh, temp, wind, hour_f, month,
             )
 
-            err = max(-5.0, min(5.0, now_mm_hr - mlp_preds[0]))
-            bias = round(app_state.online_rain_bias * 0.85 + err * 0.15, 3)
-            app_state.online_rain_bias = bias
+            last_obs = getattr(app_state, "last_rain_observed_at", None)
+            if observed_at != last_obs:
+                err = max(-5.0, min(5.0, now_mm_hr - mlp_preds[0]))
+                bias = round(app_state.online_rain_bias * 0.85 + err * 0.15, 3)
+                app_state.online_rain_bias = bias
+                app_state.last_rain_observed_at = observed_at
+            else:
+                bias = app_state.online_rain_bias
 
             adj = lambda v: round(max(0.0, v + bias), 2)
             steps = [
@@ -137,4 +144,10 @@ async def refresh_rain_nowcast(app_state) -> dict:
 async def get_rain_nowcast(app_state) -> dict:
     if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < 15.0:
         return app_state.rain_nowcast
-    return await refresh_rain_nowcast(app_state)
+    lock = getattr(app_state, "rain_lock", None)
+    if lock is None:
+        return await refresh_rain_nowcast(app_state)
+    async with lock:
+        if app_state.rain_nowcast is not None and (time.monotonic() - app_state.rain_fetched_at) < 15.0:
+            return app_state.rain_nowcast
+        return await refresh_rain_nowcast(app_state)

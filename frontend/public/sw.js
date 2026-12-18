@@ -6,7 +6,7 @@
    tiles are runtime cached, so a map you have already viewed still paints
    when the network drops. */
 
-const VERSION = 'v107';
+const VERSION = 'v108';
 const CACHE = `chrok-${VERSION}`;
 
 /* Minimal shell cached at install. These MUST cache or the install is rejected. */
@@ -127,6 +127,10 @@ function staleWhileRevalidate(request, event) {
   return caches.match(request).then((cached) => cached || network);
 }
 
+function isApiPath(pathname) {
+  return /^\/(auth|routes|flood|traffic|places|events|health)(\/|$)/.test(pathname);
+}
+
 /* Same-origin: network first, so a code change is never hidden behind an old
    cache, with the cache as the offline fallback. A failed navigation falls back
    to the cached app page. */
@@ -137,7 +141,7 @@ async function shellResponse(request) {
     await putIfCacheable(cache, request, response);
     return response;
   } catch (error) {
-    const cached = await caches.match(request, { ignoreSearch: true });
+    const cached = await caches.match(request);
     if (cached) return cached;
     if (request.mode === 'navigate') {
       const shell = await caches.match('./index.html', { ignoreSearch: true });
@@ -147,8 +151,8 @@ async function shellResponse(request) {
   }
 }
 
-/* fetch — local files via shellResponse; OpenFreeMap assets
-   via the runtime rules; every other request stays with the browser. */
+/* fetch — static local files via shellResponse; OpenFreeMap assets
+   via the runtime rules; API and other requests stay with the browser. */
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -156,6 +160,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (url.origin === self.location.origin) {
+    if (isApiPath(url.pathname)) return;
     event.respondWith(shellResponse(request));
     return;
   }

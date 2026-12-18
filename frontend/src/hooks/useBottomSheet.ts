@@ -115,7 +115,7 @@ export function useBottomSheet({ appRef, wide, view, onToggleDrawer }: SheetOpti
 
   const handleProps = {
     onPointerDown(event: ReactPointerEvent<HTMLElement>) {
-      if (wide || (event.target as HTMLElement).closest('button')) return;
+      if (wide || isLandscapeSidebar || (event.target as HTMLElement).closest('button')) return;
       drag.current = { active: true, startY: event.clientY, startHeight: event.currentTarget.parentElement!.getBoundingClientRect().height };
       event.currentTarget.setPointerCapture(event.pointerId);
       setDragging(true);
@@ -126,7 +126,7 @@ export function useBottomSheet({ appRef, wide, view, onToggleDrawer }: SheetOpti
     onPointerUp: finish,
     onPointerCancel: finish,
     onClick(event: React.MouseEvent<HTMLElement>) {
-      if (!wide || (event.target as HTMLElement).closest('button')) return;
+      if ((!wide && !isLandscapeSidebar) || (event.target as HTMLElement).closest('button')) return;
       onToggleDrawer();
     },
   };

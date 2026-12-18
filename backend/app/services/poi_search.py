@@ -24,6 +24,12 @@ class PoiSearch:
         row = self.conn.execute("SELECT COUNT(*) FROM pois").fetchone()
         self.total_count: int = int(row[0]) if row else 0
 
+    def close(self) -> None:
+        try:
+            self.conn.close()
+        except Exception:
+            pass
+
     @staticmethod
     def _to_dict(r: sqlite3.Row) -> dict:
         return {

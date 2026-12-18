@@ -162,8 +162,11 @@ fn turn_penalty_sec(prev_bearing: f64, next_bearing: f64, vehicle: &str) -> f64 
 fn nearest_accessible_node(graph: &BinaryGraph, lat: f64, lng: f64, vehicle: &str) -> usize {
     let comp = match vehicle {
         "walk" => &graph.comp_walk,
-        "moto" | "tuk" => &graph.comp_moto,
-        _ => &graph.comp_car,
+        "moto" => &graph.comp_moto,
+        "tuk" => &graph.comp_tuk,
+        "car" => &graph.comp_car,
+        "truck" => &graph.comp_truck,
+        _ => &graph.comp_tuk,
     };
 
     let mut best_idx = 0;

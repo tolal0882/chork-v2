@@ -31,6 +31,14 @@ export function routeTrafficTone(congestions: number[] | undefined, fallback: st
 let activeAnimFrame = 0;
 let lastActiveKey = '';
 
+export function cancelRouteAnimation(): void {
+  if (activeAnimFrame) {
+    cancelAnimationFrame(activeAnimFrame);
+    activeAnimFrame = 0;
+  }
+  lastActiveKey = '';
+}
+
 function animateActiveRouteIn(map: MapLibreMap): void {
   if (activeAnimFrame) cancelAnimationFrame(activeAnimFrame);
   const duration = 300;

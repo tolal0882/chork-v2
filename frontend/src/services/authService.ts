@@ -15,6 +15,7 @@ export const authService = {
   signIn: (credentials: Parameters<AuthAdapter['signIn']>[0]) => adapter().signIn(credentials),
   register: (details: Parameters<AuthAdapter['register']>[0]) => adapter().register(details),
   requestRecovery: (target: Parameters<AuthAdapter['requestRecovery']>[0]) => adapter().requestRecovery(target),
+  verifyCode: (payload: Parameters<AuthAdapter['verifyCode']>[0]) => adapter().verifyCode(payload),
   resetPassword: (payload: Parameters<AuthAdapter['resetPassword']>[0]) => adapter().resetPassword(payload),
   signInWithGoogle: () => adapter().signInWithGoogle(),
   /** Makes a session returned by signIn the active one (and opens the app). */

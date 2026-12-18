@@ -5,6 +5,7 @@ export interface AuthResult {
   /** 'backend_required' while only the demo adapter exists. */
   code?: string;
   session?: Session;
+  resetToken?: string;
 }
 
 export interface SignInCredentials {
@@ -13,12 +14,20 @@ export interface SignInCredentials {
   secret: string;
 }
 
+export interface RegisterDetails {
+  fullName?: string;
+  username?: string;
+  email: string;
+  phone: string;
+  password?: string;
+}
+
 /** What a real backend adapter must implement. */
 export interface AuthAdapter {
   signIn(credentials: SignInCredentials): Promise<AuthResult>;
-  register(details: { email: string; phone: string }): Promise<AuthResult>;
+  register(details: RegisterDetails): Promise<AuthResult>;
   requestRecovery(target: { method: 'email' | 'phone'; target: string }): Promise<AuthResult>;
-  verifyCode(payload: { code: string }): Promise<AuthResult>;
-  resetPassword(payload: { secret: string }): Promise<AuthResult>;
+  verifyCode(payload: { code: string; target?: string }): Promise<AuthResult>;
+  resetPassword(payload: { secret: string; resetToken?: string }): Promise<AuthResult>;
   signInWithGoogle(): Promise<AuthResult>;
 }

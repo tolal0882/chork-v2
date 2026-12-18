@@ -245,7 +245,7 @@ export function useDashboard() {
     if (typeof DevOrient.requestPermission === 'function') {
       DevOrient.requestPermission()
         .then((res) => {
-          if (res === 'granted') attach();
+          if (res === 'granted' && mountedRef.current) attach();
         })
         .catch(() => {});
     } else {
@@ -318,7 +318,6 @@ export function useDashboard() {
         if (firstFix && (forceCenter || (flyOnFix && !hasAutoCenteredRef.current))) {
           hasAutoCenteredRef.current = true;
           map()?.flyTo([lat, lng], 0.85);
-          showToast(t().gpsActive(accuracy));
         }
 
         // If user already had Directions open before GPS locked, immediately refresh from their real location
@@ -434,8 +433,14 @@ export function useDashboard() {
   }, [showToast]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    let cancelled = false;
     trackUserAction('session_start', { width: window.innerWidth, height: window.innerHeight }, HOME);
-    if (!('geolocation' in navigator)) return;
+    if (!('geolocation' in navigator)) {
+      return () => {
+        mountedRef.current = false;
+      };
+    }
 
     let dismissed = false;
     try {
@@ -450,6 +455,7 @@ export function useDashboard() {
       navigator.permissions
         .query({ name: 'geolocation' })
         .then((perm) => {
+          if (cancelled || !mountedRef.current) return;
           if (perm.state === 'granted') {
             startGpsWatch(true);
           } else if (!dismissed) {
@@ -457,14 +463,15 @@ export function useDashboard() {
           }
         })
         .catch(() => {
+          if (cancelled || !mountedRef.current) return;
           if (!dismissed) setLocationPromptOpen(true);
         });
     } else if (!dismissed) {
       setLocationPromptOpen(true);
     }
 
-    mountedRef.current = true;
     return () => {
+      cancelled = true;
       mountedRef.current = false;
       gpsGenRef.current += 1;
       if (gpsWatchRef.current !== null) {
@@ -595,6 +602,10 @@ export function useDashboard() {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           window.clearTimeout(timer);
+          if (!mountedRef.current) {
+            done([HOME[0], HOME[1]]);
+            return;
+          }
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
           if (isInPhnomPenh(lat, lng)) {
@@ -623,6 +634,8 @@ export function useDashboard() {
     liveOptions: Awaited<ReturnType<typeof planLiveRoute>>,
     origin: LatLng,
     dest: LatLng,
+    modeIndex?: number,
+    stepIndex?: number,
   ): RouteModel => {
     if (!liveOptions?.length) {
       const direct: LatLng[] = [origin, dest];
@@ -653,6 +666,8 @@ export function useDashboard() {
       dry: dryPts,
       fast: fastPts,
       alt: altPts,
+      etaMode: modeIndex,
+      etaStep: stepIndex,
       ...(dryOpt && dryOpt.coordinates.length >= 2
         ? {
             dk: dryOpt.distance_km,
@@ -728,7 +743,7 @@ export function useDashboard() {
             setRouteLoading(false);
             if (stateRef.current.view !== 'dir') return;
             const currentBase = stateRef.current.R ?? baseRoute;
-            const nextRoute = mergeLiveRoute(currentBase, liveOptions, origin, dest);
+            const nextRoute = mergeLiveRoute(currentBase, liveOptions, origin, dest, modeIndex, stepIndex);
             dispatch({ type: 'updateRoute', route: nextRoute });
             afterCommit(() => {
               requestAnimationFrame(() => {
@@ -761,6 +776,15 @@ export function useDashboard() {
   const commands = {
     openPlace(ref: Ref) {
       routeReqRef.current++;
+      if (routeDebounceRef.current !== null) {
+        window.clearTimeout(routeDebounceRef.current);
+        routeDebounceRef.current = null;
+      }
+      if (routeHoldTimerRef.current !== null) {
+        window.clearTimeout(routeHoldTimerRef.current);
+        routeHoldTimerRef.current = null;
+      }
+      setRouteLoading(false);
       setStartingNav(false);
       const rec = resolveRecord(ref);
       trackUserAction('open_place', { kind: ref.kind, name: rec.n }, rec.p);
@@ -858,11 +882,11 @@ export function useDashboard() {
         }).then((liveOptions) => {
           if (!mountedRef.current || reqId !== routeReqRef.current) return;
           setStartingNav(false);
-          const finalRoute = mergeLiveRoute(baseRoute, liveOptions, origin, destRec.p);
+          const finalRoute = mergeLiveRoute(baseRoute, liveOptions, origin, destRec.p, modeIndex, stepIndex);
           const initialKind: RouteKind = finalRoute.availableKinds.includes('dry')
             ? 'dry'
             : (finalRoute.availableKinds[0] ?? 'dry');
-          dispatch({ type: 'openDirections', ref, route: finalRoute, wide: wideNow() });
+          dispatch({ type: 'openDirections', ref, route: finalRoute, sel: initialKind, wide: wideNow() });
           commandsRef.current.startNavigation(finalRoute, initialKind);
         });
       });
@@ -891,12 +915,21 @@ export function useDashboard() {
       }
       setRouteLoading(false);
       setStartingNav(false);
-      const { view, cur } = stateRef.current;
+      const { view, cur, searchPurpose, searchReturn, R } = stateRef.current;
       if (view === 'nav') {
         commands.exitNavigation();
         return;
       }
       dispatch({ type: 'back', wide: wideNow() });
+      if (view === 'search' && searchPurpose === 'destination' && searchReturn === 'dir' && cur && R) {
+        afterCommit(() => {
+          requestAnimationFrame(() => {
+            if (!wideNow()) sheet.setHeight(snap('dir', 1));
+          });
+          map()?.flyRoute(R);
+        });
+        return;
+      }
       if (view === 'dir' && cur && cur.kind !== 'p') {
         afterCommit(() => {
           requestAnimationFrame(() => {

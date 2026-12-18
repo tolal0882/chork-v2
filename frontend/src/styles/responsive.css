@@ -31,11 +31,14 @@
   .act{padding:8px 13px;min-height:38px;font-size:12.5px}
   .act.act-ico{width:38px;min-width:38px;height:38px;padding:0}
 
+  .app{--fabTop:76px;--layersTop:76px}
+  .app[data-view="dir"]{--fabTop:186px;--layersTop:186px}
   .fab-r{right:max(10px,env(safe-area-inset-right,0px));gap:8px}
+  .fab-r.high{top:var(--fabTop)}
   .rb{width:44px;height:44px}
   .rb.dirb{width:52px;height:52px;border-radius:16px}
 
-  .layers{right:max(10px,env(safe-area-inset-right,0px));margin-right:50px;width:min(300px,calc(100vw - 72px));grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px;border-radius:18px}
+  .layers{top:var(--layersTop);right:max(10px,env(safe-area-inset-right,0px));margin-right:50px;width:min(300px,calc(100vw - 72px));grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px;border-radius:18px}
   .lay span.sq{width:42px;height:42px;border-radius:12px}
   .layers .lay.trow{grid-column:1/-1}
 
@@ -63,6 +66,10 @@
   .gps-prompt-body span{font-size:11.5px;line-height:15px}
   .gps-prompt-actions{gap:6px}
   .gps-btn-ghost,.gps-btn-primary{height:30px;padding:0 11px;border-radius:9px;font-size:12px}
+}
+@media (max-width:767px) and (max-height:720px){
+  .app{--layersTop:134px}
+  .app[data-view="dir"]{--layersTop:244px}
 }
 
 /* ---------- short phone landscape (matches PhoneLandscape.dc.html) ----------

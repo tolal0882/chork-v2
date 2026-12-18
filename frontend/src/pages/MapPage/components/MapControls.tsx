@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { Icon } from '../../../components/Icon';
 import { COMPASS_SVG } from '../../../components/icons';
 import type { IconName } from '../../../components/icons';
@@ -27,28 +26,23 @@ interface MapControlsProps {
 
 /** Right-hand buttons, the layers popover, and the combined Google Maps–style Locate/Compass button. */
 export function MapControls(props: MapControlsProps) {
-  const { state, wide, locateMode } = props;
+  const { state, locateMode } = props;
   const { copy } = useView();
   const { view } = state;
   const searching = view === 'search';
   const navigating = view === 'nav';
 
-  /* Phones push the buttons below the search/directions header. */
-  const fabTop = view === 'dir' ? 186 : 76;
-  const fabStyle: CSSProperties | undefined = wide ? undefined : { top: `${fabTop}px` };
-  const layersStyle: CSSProperties | undefined = wide ? undefined : { top: `${innerHeight <= 720 ? fabTop + 58 : fabTop}px` };
-
   const locateLabel = locateMode === 'compass' ? copy.north : copy.yourLoc;
 
   return (
     <>
-      <div className="fab-r high" id="fabTop" hidden={searching || navigating} style={fabStyle}>
+      <div className="fab-r high" id="fabTop" hidden={searching || navigating}>
         <button className="rb glass" id="layBtn" aria-label={copy.layers} onClick={props.onToggleLayerPanel}>
           <Icon name="layers" />
         </button>
       </div>
 
-      <div className="layers glass" id="layers" hidden={!state.showLay} style={layersStyle}>
+      <div className="layers glass" id="layers" hidden={!state.showLay}>
         <h3>{copy.layers}</h3>
         <button className="lay trow" aria-pressed={state.lay.flood} aria-label={copy.lFlood} onClick={() => props.onToggleLayer('flood')}>
           <span className="sq">

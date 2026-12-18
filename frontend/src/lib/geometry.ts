@@ -43,7 +43,10 @@ export function pathOf(coordinates: LatLng[]): PathData {
 }
 
 export function alongPath(path: PathData, progress: number): Position {
-  const distance = (path.total || 0) * progress;
+  if (!path.pts.length) return { lat: 0, lng: 0, bear: 0 };
+  if (path.pts.length === 1) return { lat: path.pts[0].lat, lng: path.pts[0].lng, bear: 0 };
+  const clamped = Math.max(0, Math.min(1, progress));
+  const distance = (path.total || 0) * clamped;
   let i = 1;
   while (i < path.cum.length - 1 && path.cum[i] < distance) i += 1;
   const a = path.pts[i - 1];
@@ -55,6 +58,8 @@ export function alongPath(path: PathData, progress: number): Position {
 }
 
 export function routeMidpoint(coordinates: LatLng[]): LatLng {
+  if (!coordinates.length) return [0, 0];
+  if (coordinates.length === 1) return [coordinates[0][0], coordinates[0][1]];
   const path = pathOf(coordinates);
   const half = path.total / 2;
   let i = 1;

@@ -9,11 +9,11 @@ import { ensureBuildings, setBuildingVisibility } from './buildings';
 import { createCamera } from './camera';
 import { HOME_CAMERA, MAP_BOUNDS, supportsWebGL, type ThemeName } from './constants';
 import { getChrokMapStyle, getKhmerFontFaces, MAP_LIGHTS, type MapStyleId } from './customStyle';
-import { ensureFloodLayers } from './floodLayer';
+import { ensureFloodLayers, stopRippleAnimation } from './floodLayer';
 import { createMarkerManager } from './markers';
 import { createNavigationSim, type Rider } from './navigationSim';
 import { createRadar } from './radar';
-import { ensureRouteLayers } from './routeLayer';
+import { cancelRouteAnimation, ensureRouteLayers } from './routeLayer';
 import { createScene } from './scene';
 import { ensureTrafficLayer, setTrafficVisibility, stopLiveTrafficPolling } from './traffic';
 
@@ -94,6 +94,15 @@ export function createMapController(env: MapEnv) {
     if (failed) return;
     failed = true;
     ready = false;
+    clearTimeout(watchdog);
+    cancelAnimationFrame(frameHandle);
+    stopLiveTrafficPolling();
+    stopRippleAnimation();
+    cancelRouteAnimation();
+    detachZoomListeners?.();
+    detachZoomListeners = null;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
     if (map) {
       try {
         map.remove();
@@ -304,9 +313,12 @@ export function createMapController(env: MapEnv) {
     clearTimeout(watchdog);
     cancelAnimationFrame(frameHandle);
     stopLiveTrafficPolling();
+    stopRippleAnimation();
+    cancelRouteAnimation();
     detachZoomListeners?.();
     detachZoomListeners = null;
     resizeObserver?.disconnect();
+    resizeObserver = null;
     markers.clear();
     if (map) {
       try {

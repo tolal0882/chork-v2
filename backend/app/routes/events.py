@@ -1,10 +1,16 @@
 import json
+import math
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.routes.auth import verify_bearer_token
+
 router = APIRouter(prefix="/events", tags=["events"])
+
+_MAX_PAYLOAD_BYTES = 8192
+_MAX_FIELD_LEN = 128
 
 
 class TrackEventRequest(BaseModel):
@@ -15,12 +21,40 @@ class TrackEventRequest(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+def _redact_event(item: dict[str, Any]) -> dict[str, Any]:
+    sid = str(item.get("session_id") or "")
+    redacted_sid = f"{sid[:4]}***" if len(sid) > 4 else "***"
+    lat = item.get("lat")
+    lng = item.get("lng")
+    return {
+        "session_id": redacted_sid,
+        "action": str(item.get("action") or ""),
+        "lat": round(float(lat), 2) if isinstance(lat, (int, float)) and math.isfinite(lat) else None,
+        "lng": round(float(lng), 2) if isinstance(lng, (int, float)) and math.isfinite(lng) else None,
+        "payload": item.get("payload") if isinstance(item.get("payload"), dict) else {},
+        "ts": str(item.get("ts") or ""),
+    }
+
+
 @router.post("/track")
 async def track(request: Request, req: TrackEventRequest) -> dict:
     st = request.app.state.chrok
-    action = req.action.strip()
-    session_id = req.session_id.strip()
-    payload_str = json.dumps(req.payload)
+    action = req.action.strip()[:_MAX_FIELD_LEN]
+    session_id = req.session_id.strip()[:_MAX_FIELD_LEN]
+    if not action or not session_id:
+        raise HTTPException(status_code=422, detail="session_id and action are required")
+
+    if req.lat is not None and (not math.isfinite(req.lat) or not (-90.0 <= req.lat <= 90.0)):
+        raise HTTPException(status_code=422, detail="lat must be a finite number between -90 and 90")
+    if req.lng is not None and (not math.isfinite(req.lng) or not (-180.0 <= req.lng <= 180.0)):
+        raise HTTPException(status_code=422, detail="lng must be a finite number between -180 and 180")
+
+    try:
+        payload_str = json.dumps(req.payload, allow_nan=False)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="payload must be valid JSON with finite numbers")
+    if len(payload_str.encode("utf-8")) > _MAX_PAYLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="payload exceeds maximum allowed size")
 
     stored_postgres = False
     if st.db is not None:
@@ -46,7 +80,7 @@ async def track(request: Request, req: TrackEventRequest) -> dict:
                 "lat": req.lat,
                 "lng": req.lng,
                 "payload": req.payload,
-            })
+            }, allow_nan=False)
             await st.redis.lpush("chrok:events:recent", entry)
             await st.redis.ltrim("chrok:events:recent", 0, 49)
             stored_redis = True
@@ -58,6 +92,9 @@ async def track(request: Request, req: TrackEventRequest) -> dict:
 
 @router.get("/recent")
 async def recent(request: Request) -> list[dict]:
+    if verify_bearer_token(request) is None:
+        raise HTTPException(status_code=401, detail="authentication_required")
+
     st = request.app.state.chrok
     if st.redis is not None:
         try:
@@ -66,7 +103,7 @@ async def recent(request: Request) -> list[dict]:
                 out = []
                 for raw in items:
                     try:
-                        out.append(json.loads(raw))
+                        out.append(_redact_event(json.loads(raw)))
                     except Exception:
                         pass
                 if out:
@@ -86,14 +123,14 @@ async def recent(request: Request) -> list[dict]:
                     p = json.loads(r["payload"] or "{}")
                 except Exception:
                     p = {}
-                out.append({
+                out.append(_redact_event({
                     "session_id": r["session_id"] or "",
                     "action": r["action"] or "",
                     "lat": r["lat"],
                     "lng": r["lng"],
                     "payload": p,
                     "ts": r["ts"] or "",
-                })
+                }))
             return out
         except Exception:
             pass

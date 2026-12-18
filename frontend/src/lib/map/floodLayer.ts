@@ -86,20 +86,32 @@ function bearingsForSpot(spot: FloodSpot, index: number): { mainBear: number; cr
 }
 
 let rippleTimer: number | null = null;
+let rippleMap: MapLibreMap | null = null;
 let ripplePhase = 0;
 
+export function stopRippleAnimation(): void {
+  if (rippleTimer !== null) {
+    window.clearInterval(rippleTimer);
+    rippleTimer = null;
+  }
+  rippleMap = null;
+}
+
 function startRippleAnimation(map: MapLibreMap): void {
-  if (rippleTimer !== null) return;
+  if (rippleTimer !== null && rippleMap === map) return;
+  stopRippleAnimation();
   if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  rippleMap = map;
   rippleTimer = window.setInterval(() => {
-    if (!map.getLayer('chrok-flood-ripple')) return;
-    if (map.getLayoutProperty('chrok-flood-ripple', 'visibility') === 'none') return;
-    ripplePhase = (ripplePhase + 1) % 24;
-    const pulse = 0.24 + 0.16 * Math.sin((ripplePhase / 24) * Math.PI * 2);
+    if (rippleMap !== map) return;
     try {
+      if (!map.getLayer('chrok-flood-ripple')) return;
+      if (map.getLayoutProperty('chrok-flood-ripple', 'visibility') === 'none') return;
+      ripplePhase = (ripplePhase + 1) % 24;
+      const pulse = 0.24 + 0.16 * Math.sin((ripplePhase / 24) * Math.PI * 2);
       map.setPaintProperty('chrok-flood-ripple', 'line-opacity', pulse);
     } catch {
-      /* map may be mid-style swap */
+      /* map may be destroyed or mid-style swap */
     }
   }, 160);
 }

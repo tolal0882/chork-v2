@@ -8,6 +8,7 @@ const LIVE_REFRESH_MS = 15_000;
 const liveCache = new Map<number, { ts: number; data: GeoJSON.FeatureCollection }>();
 let liveTrafficTimer: number | null = null;
 let liveTrafficCtx: { map: MapLibreMap; step: number } | null = null;
+let liveTrafficSeq = 0;
 
 function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollection {
   return {
@@ -21,17 +22,23 @@ function segmentsToGeoJson(segs: RemoteTrafficSegment[]): GeoJSON.FeatureCollect
 }
 
 function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
+  const seq = ++liveTrafficSeq;
   const cached = liveCache.get(step);
   const now = Date.now();
   const apply = (fc: GeoJSON.FeatureCollection) => {
-    const src = map.getSource(LIVE_SOURCE) as GeoJSONSource | undefined;
-    if (src) src.setData(fc);
+    try {
+      const src = map.getSource(LIVE_SOURCE) as GeoJSONSource | undefined;
+      if (src) src.setData(fc);
+    } catch {
+      /* map may have been destroyed */
+    }
   };
   if (!force && cached && now - cached.ts < LIVE_REFRESH_MS) {
     apply(cached.data);
     return;
   }
   fetchTrafficSegments(step).then((segs) => {
+    if (seq !== liveTrafficSeq || !liveTrafficCtx || liveTrafficCtx.map !== map) return;
     if (!segs?.length) return;
     const fc = segmentsToGeoJson(segs);
     liveCache.set(step, { ts: Date.now(), data: fc });
@@ -40,6 +47,7 @@ function syncLiveTraffic(map: MapLibreMap, step: number, force = false): void {
 }
 
 export function stopLiveTrafficPolling(): void {
+  liveTrafficSeq += 1;
   liveTrafficCtx = null;
   if (liveTrafficTimer !== null) {
     window.clearInterval(liveTrafficTimer);

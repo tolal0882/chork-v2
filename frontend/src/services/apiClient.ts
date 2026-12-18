@@ -1,4 +1,12 @@
 import { CONFIG } from '../config';
+import { readSession } from './session';
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = readSession()?.accessToken;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
 export interface RainNowcastResponse {
   mm_per_hr: number;
@@ -83,7 +91,7 @@ export interface RemotePlace {
 async function getJson<T>(path: string): Promise<T | null> {
   if (!CONFIG.apiBaseUrl) return null;
   try {
-    const res = await fetch(`${CONFIG.apiBaseUrl}${path}`);
+    const res = await fetch(`${CONFIG.apiBaseUrl}${path}`, { headers: authHeaders() });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -114,7 +122,7 @@ export async function planLiveRoute(body: {
   try {
     const res = await fetch(`${CONFIG.apiBaseUrl}/routes/plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     });
     if (!res.ok) return null;
@@ -146,7 +154,7 @@ export function trackUserAction(
   try {
     void fetch(`${CONFIG.apiBaseUrl}/events/track`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       keepalive: true,
       body: JSON.stringify({
         session_id: getTelemetrySessionId(),

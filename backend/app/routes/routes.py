@@ -1,6 +1,8 @@
+import asyncio
+import math
 import time
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/routes", tags=["routes"])
@@ -17,9 +19,18 @@ class RouteRequest(BaseModel):
 
 @router.post("/plan")
 async def plan(request: Request, payload: RouteRequest) -> Response:
+    for name, val, lo, hi in (
+        ("origin_lat", payload.origin_lat, -90.0, 90.0),
+        ("origin_lng", payload.origin_lng, -180.0, 180.0),
+        ("dest_lat", payload.dest_lat, -90.0, 90.0),
+        ("dest_lng", payload.dest_lng, -180.0, 180.0),
+    ):
+        if not math.isfinite(val) or not (lo <= val <= hi):
+            raise HTTPException(status_code=422, detail=f"{name} must be a finite number between {lo} and {hi}")
     st = request.app.state.chrok
     t0 = time.perf_counter()
-    raw_json = st.engine.plan_routes(
+    raw_json = await asyncio.to_thread(
+        st.engine.plan_routes,
         payload.origin_lat,
         payload.origin_lng,
         payload.dest_lat,

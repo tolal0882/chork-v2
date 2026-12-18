@@ -130,7 +130,9 @@ pub struct BinaryGraph {
     pub adj: Vec<Vec<(usize, usize, bool)>>,
     pub comp_walk: Vec<bool>,
     pub comp_moto: Vec<bool>,
+    pub comp_tuk: Vec<bool>,
     pub comp_car: Vec<bool>,
+    pub comp_truck: Vec<bool>,
 }
 
 fn read_u16(buf: &[u8], off: &mut usize) -> Result<u16, String> {
@@ -316,7 +318,9 @@ pub fn load_binary_graph(path: &Path) -> Result<BinaryGraph, String> {
     // Per-vehicle strongly connected road components anchored at central Phnom Penh
     let comp_walk = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, true, |_| true);
     let comp_moto = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 10);
+    let comp_tuk = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 9);
     let comp_car = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 8);
+    let comp_truck = compute_component(node_count, &nodes, &edges, &adj, &rev_adj, false, |hw| hw <= 6 || hw == 8);
 
     Ok(BinaryGraph {
         nodes,
@@ -325,7 +329,9 @@ pub fn load_binary_graph(path: &Path) -> Result<BinaryGraph, String> {
         adj,
         comp_walk,
         comp_moto,
+        comp_tuk,
         comp_car,
+        comp_truck,
     })
 }
 

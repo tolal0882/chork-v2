@@ -73,9 +73,12 @@ export function NavHud({ state, nav, onExit, onRecenter }: NavHudProps) {
       );
       summary = { big: `0 ${copy.min}`, meta: view.clock(0) };
     } else {
-      const idx = Math.max(0, maneuvers.findIndex((m) => m.progress > progress + 0.005));
-      const currentM = maneuvers[idx] ?? { progress: 1, distMeters: path.total, kind: 'arrive' as ManeuverKind };
-      const nextM = maneuvers[idx + 1];
+      const foundIdx = maneuvers.findIndex((m) => m.progress > progress + 0.005);
+      const currentM =
+        foundIdx >= 0
+          ? maneuvers[foundIdx]
+          : (maneuvers[maneuvers.length - 1] ?? { progress: 1, distMeters: path.total, kind: 'arrive' as ManeuverKind });
+      const nextM = foundIdx >= 0 ? maneuvers[foundIdx + 1] : undefined;
       const toNext = Math.max(0, currentM.distMeters - progress * path.total);
       const label =
         currentM.kind === 'arrive'

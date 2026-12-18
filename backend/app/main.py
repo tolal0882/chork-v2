@@ -34,11 +34,15 @@ class AppRuntime:
                 "username": "demo",
                 "email": "demo@chrok.app",
                 "phone": "12345678",
-                "password": "demo",
+                "password": auth.hash_password("demo"),
             }
         }
+        self.otps: dict[str, dict] = {}
+        self.reset_tokens: dict[str, dict] = {}
         self.rain_nowcast = fallback_nowcast(self.stats["hourly_mean_mm_hr"])
         self.rain_fetched_at: float = 0.0
+        self.last_rain_observed_at: str | None = None
+        self.rain_lock = asyncio.Lock()
         self.online_rain_bias: float = 0.0
         self.live_ticks: int = 0
         self.last_tick_ms: float = 0.0
@@ -51,7 +55,12 @@ async def live_prediction_loop(st: AppRuntime) -> None:
         try:
             hour, _, is_weekend = phnom_penh_time()
             steps = st.rain_nowcast.get("steps_mm_per_hr") or [0.0] * 5
-            _, elapsed_ms = st.engine.tick_predictions([float(x) for x in steps[:5]], hour, is_weekend)
+            _, elapsed_ms = await asyncio.to_thread(
+                st.engine.tick_predictions,
+                [float(x) for x in steps[:5]],
+                hour,
+                is_weekend,
+            )
             st.live_ticks += 1
             st.last_tick_ms = elapsed_ms
             st.last_tick_unix_s = int(time.time())
@@ -65,7 +74,8 @@ async def live_weather_loop(st: AppRuntime) -> None:
     weather_ticks = 0
     while True:
         try:
-            rain = await refresh_rain_nowcast(st)
+            async with st.rain_lock:
+                rain = await refresh_rain_nowcast(st)
             weather_ticks += 1
             if (weather_ticks == 1 or weather_ticks % 20 == 0) and st.db is not None:
                 try:
@@ -85,7 +95,7 @@ async def live_weather_loop(st: AppRuntime) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    cfg = Config.from_env()
+    cfg = _cfg_boot
     t0 = time.perf_counter()
     engine = ChrokEngine(str(cfg.models_dir))
     pois = PoiSearch(cfg.models_dir / "phnom_penh_pois.sqlite")
@@ -110,6 +120,8 @@ async def lifespan(app: FastAPI):
     finally:
         pred_task.cancel()
         weather_task.cancel()
+        await asyncio.gather(pred_task, weather_task, return_exceptions=True)
+        st.pois.close()
         await st.http.aclose()
         if st.redis is not None:
             await st.redis.aclose()
@@ -119,9 +131,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Chrok Phnom Penh Flood & Routing API", version="2.0.0", lifespan=lifespan)
 
+_cfg_boot = Config.from_env()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=list(_cfg_boot.cors_origins),
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Route-Time-Ms"],

@@ -129,7 +129,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     if (arrowDeg === null) {
       arrowDeg = targetScreen;
     } else {
-      const shortest = ((targetScreen - arrowDeg + 540) % 360) - 180;
+      const shortest = ((((targetScreen - arrowDeg) % 360) + 540) % 360) - 180;
       arrowDeg += shortest;
     }
     const arrow = rider.marker.getElement()?.querySelector<HTMLElement>('.me-arrow-wrap');
@@ -147,7 +147,7 @@ export function createNavigationSim({ getState, getNav, getMap, rider, onProgres
     const rawLat = HOME[0];
     const rawLng = HOME[1];
     const proj = projectPointOnPath(nav.path, [rawLat, rawLng]);
-    nav.progress = proj.progress;
+    if (!nav.arrived) nav.progress = proj.progress;
 
     // Map-match rider position softly onto the road when within 28m of the active route
     const targetLat = proj.distM <= 28 ? rawLat * 0.4 + proj.lat * 0.6 : rawLat;

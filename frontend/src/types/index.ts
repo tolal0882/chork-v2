@@ -61,6 +61,9 @@ export interface RouteModel extends RouteSet {
   etaD?: number;
   etaF?: number;
   etaA?: number;
+  /** Mode and forecast step for which the cached live ETAs were computed. */
+  etaMode?: number;
+  etaStep?: number;
   waterD?: number;
   waterF?: number;
   waterA?: number;

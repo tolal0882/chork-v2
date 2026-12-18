@@ -33,7 +33,7 @@ export type Action =
   | { type: 'closeLayerPanel' }
   | { type: 'setDrawer'; open: boolean }
   | { type: 'openPlace'; ref: Ref; wide: boolean }
-  | { type: 'openDirections'; ref: Ref; route: RouteModel; wide: boolean }
+  | { type: 'openDirections'; ref: Ref; route: RouteModel; sel?: RouteKind; wide: boolean }
   | { type: 'updateRoute'; route: RouteModel }
   | { type: 'updateNavRoute'; route: RouteModel }
   | { type: 'startNavigation' }
@@ -82,18 +82,21 @@ function apply(state: AppState, action: Action): AppState {
         showLay: false,
         drawerOpen: openDrawerIfWide(state, action.wide),
       };
-    case 'openDirections':
+    case 'openDirections': {
+      const kinds = action.route.availableKinds;
+      const sel = action.sel ?? (kinds.includes('dry') ? 'dry' : (kinds[0] ?? 'dry'));
       return {
         ...state,
         cur: action.ref,
         R: action.route,
-        sel: 'dry',
+        sel,
         view: 'dir',
         searchPurpose: 'place',
         searchReturn: 'explore',
         showLay: false,
         drawerOpen: openDrawerIfWide(state, action.wide),
       };
+    }
     case 'updateRoute': {
       if (state.view !== 'dir') return state;
       const kinds = action.route.availableKinds;

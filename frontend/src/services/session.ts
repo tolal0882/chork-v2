@@ -8,6 +8,7 @@ const SESSION_KEY = 'chrok-session';
 export interface Session {
   mode: 'demo' | 'user';
   startedAt: string;
+  accessToken?: string;
 }
 
 let memorySession: Session | null = null;

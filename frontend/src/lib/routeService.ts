@@ -46,9 +46,16 @@ export function createRouteService({ home, floodSpots, resolve }: RouteServiceOp
   }
 
   function eta(route: RouteModel, kind: RouteKind, step: number, mode: number): number {
-    if (kind === 'dry' && typeof route.etaD === 'number') return route.etaD;
-    if (kind === 'fast' && typeof route.etaF === 'number') return route.etaF;
-    if (kind === 'alt' && typeof route.etaA === 'number') return route.etaA;
+    const liveEta =
+      kind === 'dry' ? route.etaD : kind === 'fast' ? route.etaF : route.etaA;
+    if (typeof liveEta === 'number') {
+      if (route.etaStep === undefined || route.etaStep === step) {
+        if (route.etaMode === undefined || route.etaMode === mode) return liveEta;
+        const baseMult = MODE_MULTIPLIER[route.etaMode] || 1;
+        const targetMult = MODE_MULTIPLIER[mode] || 1;
+        return Math.max(1, Math.round((liveEta * targetMult) / baseMult));
+      }
+    }
     const flooded =
       kind === 'fast'
         ? route.hitF.reduce((sum, i) => sum + (floodSpots[i].d[step] ?? 0), 0)

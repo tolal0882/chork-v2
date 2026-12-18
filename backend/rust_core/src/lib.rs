@@ -411,6 +411,11 @@ impl ChrokEngine {
     }
 
     fn predict_impact(&self, py: Python<'_>, rain_now: f64, rain_3h: f64) -> PyResult<String> {
+        if !rain_now.is_finite() || !rain_3h.is_finite() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "rain_now and rain_3h must be finite numbers",
+            ));
+        }
         let inner = Arc::clone(&self.inner);
         let res = py.allow_threads(move || {
             let mut zones: Vec<FloodImpactZoneOut> = inner
@@ -428,7 +433,8 @@ impl ChrokEngine {
                         rain_now,
                         rain_3h,
                     ]);
-                    let prob = ((out.clamp(0.01, 0.99)) * 100.0).round() / 100.0;
+                    let safe_out = if out.is_finite() { out.clamp(0.01, 0.99) } else { 0.01 };
+                    let prob = (safe_out * 100.0).round() / 100.0;
                     let severity = if prob >= 0.75 {
                         "Critical"
                     } else if prob >= 0.50 {
