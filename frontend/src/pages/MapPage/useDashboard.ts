@@ -10,7 +10,7 @@ import { createRouteService } from '../../lib/routeService';
 import { authService } from '../../services/authService';
 import { fetchFloodSpots, fetchRainNowcast, planLiveRoute, trackUserAction } from '../../services/apiClient';
 import { setLiveWeather } from '../../lib/map/constants';
-import { HOME, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, setLiveMotion, spots } from '../../services/floodData';
+import { HOME, LIVE_HEADING, ROUTES, isInPhnomPenh, resolveRecord, setCustomPin, setHomeLocation, setLiveHeading, setLiveMotion, spots } from '../../services/floodData';
 import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useLiquidGlass } from '../../hooks/useLiquidGlass';
 import { useMapStyle } from '../../hooks/useMapStyle';
@@ -50,6 +50,9 @@ export function useDashboard() {
   const [startingNav, setStartingNav] = useState(false);
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
+  const [locateMode, setLocateMode] = useState<'idle' | 'located' | 'compass'>('idle');
+  const locateModeRef = useRef<'idle' | 'located' | 'compass'>('idle');
+  locateModeRef.current = locateMode;
   const gpsWatchRef = useRef<number | null>(null);
   const gpsGenRef = useRef(0);
   const gpsStatusRef = useRef<'idle' | 'requesting' | 'active' | 'denied'>('idle');
@@ -116,7 +119,12 @@ export function useDashboard() {
       callbacks: {
         openPlace: (ref) => commandsRef.current.openPlace(ref),
         selectRoute: (kind) => commandsRef.current.selectRoute(kind),
-        userPanned: () => dispatch({ type: 'setFollow', follow: false }),
+        userPanned: () => {
+          setLocateMode('idle');
+          if (stateRef.current.view === 'nav' && stateRef.current.follow) {
+            dispatch({ type: 'setFollow', follow: false });
+          }
+        },
         mapClicked: (latLng) => {
           if (stateRef.current.showLay) {
             dispatch({ type: 'closeLayerPanel' });
@@ -1039,8 +1047,23 @@ export function useDashboard() {
     },
 
     locate() {
-      trackUserAction('locate_pressed', {}, HOME);
-      startGpsWatch(true, true);
+      const current = locateModeRef.current;
+      if (current === 'idle') {
+        trackUserAction('locate_pressed', { mode: 'locate' }, HOME);
+        startGpsWatch(true, true);
+        startCompassWatch();
+        map()?.flyTo(HOME, 0.85);
+        setLocateMode('located');
+      } else if (current === 'located') {
+        trackUserAction('locate_pressed', { mode: 'compass' }, HOME);
+        startCompassWatch();
+        map()?.enterCompass(LIVE_HEADING.deg ?? 0);
+        setLocateMode('compass');
+      } else {
+        trackUserAction('locate_pressed', { mode: 'north' }, HOME);
+        map()?.resetNorth();
+        setLocateMode('located');
+      }
     },
 
     share() {
@@ -1150,6 +1173,7 @@ export function useDashboard() {
     gpsStatus,
     installAvailable,
     liquidGlass,
+    locateMode,
     locationPromptOpen,
     mapElementRef,
     mapFailed,

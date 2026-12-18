@@ -95,9 +95,9 @@ export function MapPage() {
           wide={viewport.wide}
           hideFabs={sheet.hideFabs}
           mapFailed={dash.mapFailed}
+          locateMode={dash.locateMode}
           onToggleLayerPanel={commands.toggleLayerPanel}
           onToggleLayer={commands.toggleLayer}
-          onResetCompass={commands.resetCompass}
           onLocate={commands.locate}
         />
 

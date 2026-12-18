@@ -232,8 +232,7 @@ export function createMapController(env: MapEnv) {
       }
     });
     instance.on('dragstart', () => {
-      const state = env.getState();
-      if (state.view === 'nav' && state.follow) env.callbacks.userPanned();
+      env.callbacks.userPanned();
     });
     const canvasContainer = instance.getCanvasContainer();
     const onWheel = () => {
@@ -337,6 +336,12 @@ export function createMapController(env: MapEnv) {
     isFailed: () => failed,
     resetCompass(): void {
       map?.easeTo({ bearing: 0, pitch: map.getPitch() > 8 ? 0 : 52, duration: 650, essential: true });
+    },
+    enterCompass(bearing = 0): void {
+      map?.easeTo({ bearing, pitch: 52, duration: 650, essential: true });
+    },
+    resetNorth(): void {
+      map?.easeTo({ bearing: 0, pitch: 0, duration: 650, essential: true });
     },
     resize: () => map?.resize(),
     syncTheme,

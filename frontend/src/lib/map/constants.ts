@@ -14,7 +14,7 @@ export const MAP_ATTRIBUTION =
 /* MapLibre order: [lng, lat] — covers Cambodia so real GPS outside central Phnom Penh still pans smoothly */
 const MAP_CENTER: [number, number] = [104.92, 11.5564];
 export const MAP_BOUNDS: [[number, number], [number, number]] = [[102.2, 9.8], [107.7, 14.8]];
-export const HOME_CAMERA = { center: MAP_CENTER, zoom: 14.2, pitch: 52, bearing: -15 };
+export const HOME_CAMERA = { center: MAP_CENTER, zoom: 14.2, pitch: 0, bearing: 0 };
 export const NAVIGATION_ZOOM = 16.2;
 
 /* Radar uses [lat, lng] bounds and [lng, lat] image corners covering Greater Phnom Penh. */
