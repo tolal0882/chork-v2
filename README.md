@@ -1,29 +1,47 @@
 # Chrok (ច្រក)
 
-Chrok is a mobile-first flood-aware navigation frontend for Phnom Penh. It
-demonstrates how a commuter can inspect predicted street flooding, compare a
-fast route with a drier alternative, find nearby shelter, and follow simulated
-turn-by-turn guidance.
+**Live app: [chork-v2.vercel.app](https://chork-v2.vercel.app/)**
 
-## Current application
+Chrok is a mobile-first, flood-aware navigation app for Phnom Penh. It shows
+predicted street flooding, compares a fast route with a drier one, finds
+covered shelter nearby, and guides riders turn by turn, in English and Khmer.
 
-The repository contains a React + TypeScript + Vite progressive web app with:
+## Features
 
-- a complete demo login, registration, recovery, and verification interface;
-- a MapLibre 3D map using OpenFreeMap and OpenStreetMap map data;
-- bundled Phnom Penh landmarks, shelters, flood hotspots, traffic roads, and
-  fallback route geometry;
-- `Now`, `+15`, `+30`, and `+45` minute flood forecast views;
-- fast and dry route comparison with motorbike, car, tuk-tuk, and walking modes;
-- simulated navigation, flood/radar/traffic layers, English/Khmer, light/dark
-  themes, and responsive phone/desktop layouts;
-- a production service worker and installable web-app manifest.
+- **Flood map:** street-shaped flood areas, rain radar, and a draggable
+  forecast timeline from `Now` to `+60` minutes.
+- **Waterline gauge:** flood depth shown against your vehicle (motorbike,
+  car, tuk-tuk, or walking) instead of raw centimetres.
+- **Flood-aware routing:** a best route ("Plov Chrok"), a fastest route, and
+  a balanced alternative, each with its maximum expected water depth.
+- **Navigation:** turn-by-turn guidance from your live GPS position, with a
+  Water Ahead display for flooded stretches on the route.
+- **Places:** search across about 7,500 Phnom Penh places, plus nearby
+  shelters, petrol stations, and markets.
+- **Map styles:** the custom Chrok Monsoon style (Monsoon Mist by day,
+  Midnight Monsoon at night) or OpenStreetMap, with Khmer map labels.
+- **Settings:** English / Khmer, System / Day / Night themes, and a 0–100%
+  Liquid Glass slider.
+- **PWA:** installable on phones, with a service worker for offline loading.
 
-Flood depths, traffic values, and routes are currently **demo data bundled in
-the frontend**. There is no live NASA feed, prediction model, routing API, or
-authentication backend in this repository.
+## How it works
+
+| Part | Stack | Hosted on |
+|---|---|---|
+| Frontend | React 19, TypeScript, Vite, MapLibre GL | Vercel |
+| Backend | Python FastAPI with a Rust core (PyO3) | Railway |
+
+The backend loads a road graph of Greater Phnom Penh (about 142k nodes) and
+small neural models for rainfall, flood depth, traffic, flood impact, and
+route cost. It refreshes live weather from Open-Meteo and serves flood,
+traffic, place, routing, and auth endpoints. Postgres and Redis are optional;
+without them the backend uses built-in fallbacks.
+
+The training and data-building scripts live in `backend/pipeline/`.
 
 ## Run locally
+
+### Frontend
 
 ```bash
 cd frontend
@@ -31,14 +49,39 @@ pnpm install
 pnpm dev
 ```
 
-Other useful commands:
+The frontend opens at http://localhost:5173 and uses the hosted Railway
+backend by default. To use a local backend instead:
 
 ```bash
-pnpm typecheck
-pnpm build
-pnpm preview
+cd frontend
+VITE_API_URL=http://localhost:8000 pnpm dev
 ```
 
-See [`frontend/README.md`](frontend/README.md) for the source structure,
-session behavior, backend integration seams, PWA behavior, and deployment
-details.
+Other useful commands: `pnpm typecheck`, `pnpm build`, `pnpm preview`.
+
+### Backend
+
+Requires Python 3.12 and a Rust toolchain. (The Rust core does not build on
+Python 3.14 yet.)
+
+```bash
+cd backend
+uv venv -p 3.12 .venv
+uv pip install -p .venv maturin -r requirements.txt
+cd rust_core && VIRTUAL_ENV=../.venv ../.venv/bin/maturin develop --release --uv && cd ..
+.venv/bin/uvicorn app.main:app --port 8000
+```
+
+Check it at http://localhost:8000/health.
+
+To run the backend with Postgres and Redis instead, use Docker:
+
+```bash
+cd backend
+docker compose up
+```
+
+## More
+
+See [`frontend/README.md`](frontend/README.md) for the frontend source
+structure, session behavior, PWA details, and deployment notes.
