@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useRef, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import type { ThemePref } from '../../../hooks/useTheme';
@@ -62,15 +62,10 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
   const place = view === 'place' && cur;
   const logoutRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [profileDetailOpen, setProfileDetailOpen] = useState(false);
 
-  /* Focus the first safe control when the menu opens; reset inline profile detail when closed. */
+  /* Focus the first control when the menu opens. */
   useEffect(() => {
-    if (accountOpen) {
-      menuRef.current?.querySelector<HTMLButtonElement>('#profileRowBtn')?.focus();
-    } else {
-      setProfileDetailOpen(false);
-    }
+    if (accountOpen) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, [accountOpen]);
 
   /* Close on an outside press. The latest callback is read through a ref so the
@@ -153,6 +148,20 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
         </div>
 
         <div className="nav-actions">
+          {searchActive && (place || query) ? (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label={copy.clearSearch}
+              title={copy.clearSearch}
+              onClick={() => {
+                props.onQueryChange('');
+                openSearch();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          ) : null}
           <button
             className="profile-btn"
             id="profileBtn"
@@ -174,148 +183,117 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
       </div>
 
       <div className="profile-menu glass" id="profileMenu" role="menu" ref={menuRef} hidden={!accountOpen}>
-        <button
-          type="button"
-          className="profile-lang profile-switch"
-          id="profileRowBtn"
-          role="menuitem"
-          {...(session ? { 'aria-expanded': profileDetailOpen } : {})}
-          onClick={() => {
-            if (!session) {
-              props.onCloseAccount();
-              props.onOpenLogin();
-            } else {
-              setProfileDetailOpen((v) => !v);
-            }
-          }}
-        >
-          <span className="profile-switch-label">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="8.5" r="3.5" />
-              <path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5" />
-            </svg>
-            {copy.profile}
+        <div className="menu-account">
+          <span id="profileLabel">
+            {!session ? copy.notLoggedIn : session.mode === 'user' ? copy.signedIn : copy.demoAccess}
           </span>
-          <span className="profile-sub-tag">
-            {!session ? copy.login : session.mode === 'user' ? copy.signedIn : copy.demoAccess}
-          </span>
-        </button>
-        {session && profileDetailOpen && (
-          <div className="profile-menu-head">
-            <span className="profile-avatar">C</span>
-            <span>
-              <b id="profileLabel">{session.mode === 'user' ? copy.signedIn : copy.demoAccess}</b>
-              <small id="profileStatus">{session.mode === 'user' ? copy.accountSession : copy.demoSession}</small>
-            </span>
-          </div>
-        )}
-        <div className="glass-slider-card" id="glassBtn">
-          <div className="glass-slider-head">
-            <span className="profile-switch-label">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
-              {copy.liquidGlass}
-            </span>
-            <span className={`glass-pill${props.liquidGlassLevel > 0 ? ' on' : ''}`}>
-              {props.liquidGlassLevel}%
-            </span>
-          </div>
-          <input
-            type="range"
-            className="glass-range"
-            aria-label={copy.liquidGlass}
-            min={0}
-            max={100}
-            step={1}
-            value={props.liquidGlassLevel}
-            onChange={(e) => props.onChangeLiquidGlassLevel(Number(e.target.value))}
-          />
-        </div>
-        <div className="theme-seg lang-seg" id="lang" role="group" aria-label={copy.language} data-lang={lang}>
-          <span
-            className="theme-seg-thumb"
-            aria-hidden="true"
-            style={{
-              transform: `translateX(${lang === 'km' ? 100 : 0}%)`,
-            }}
-          />
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={lang === 'en'}
-            onClick={() => {
-              if (lang !== 'en') props.onToggleLanguage();
-            }}
-          >
-            English
-          </button>
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={lang === 'km'}
-            onClick={() => {
-              if (lang !== 'km') props.onToggleLanguage();
-            }}
-          >
-            ភាសាខ្មែរ
-          </button>
-        </div>
-        <div className="theme-seg" role="group" aria-label={copy.mapTheme} data-mode={props.themePref}>
-          <span
-            className="theme-seg-thumb"
-            aria-hidden="true"
-            style={{
-              transform: `translateX(${THEME_MODES.findIndex((m) => m.id === props.themePref) * 100}%)`,
-            }}
-          />
-          {THEME_MODES.map((m) => (
+          {!session && (
             <button
-              key={m.id}
+              type="button"
+              className="menu-link"
+              id="profileRowBtn"
+              role="menuitem"
+              onClick={() => {
+                props.onCloseAccount();
+                props.onOpenLogin();
+              }}
+            >
+              {copy.login}
+            </button>
+          )}
+        </div>
+
+        <div className="menu-set">
+          <span className="menu-lbl" id="menuLangLbl">
+            {copy.language}
+          </span>
+          <div className="theme-seg lang-seg" id="lang" role="group" aria-labelledby="menuLangLbl" data-lang={lang}>
+            <span className="theme-seg-thumb" aria-hidden="true" style={{ transform: `translateX(${lang === 'km' ? 100 : 0}%)` }} />
+            <button
               type="button"
               role="menuitemradio"
-              aria-checked={props.themePref === m.id}
-              onClick={() => props.onSelectThemeMode(m.id)}
+              aria-checked={lang === 'en'}
+              onClick={() => {
+                if (lang !== 'en') props.onToggleLanguage();
+              }}
             >
-              {m.id === 'light' && <Icon name="sun" />}
-              {m.id === 'dark' && <Icon name="moon" />}
-              {copy[m.key]}
+              English
             </button>
-          ))}
-        </div>
-        <div className="glass-slider-card style-seg-card" id="mapStyleMenu">
-          <div className="glass-slider-head">
-            <span className="profile-switch-label">
-              <Icon name="layers" />
-              {copy.mapStyle}
-            </span>
-            <span className="profile-sub-tag">
-              {copy[MAP_STYLES_SEG.find((s) => s.id === props.mapStyle)?.full ?? 'styleMonsoon']}
-            </span>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={lang === 'km'}
+              onClick={() => {
+                if (lang !== 'km') props.onToggleLanguage();
+              }}
+            >
+              ភាសាខ្មែរ
+            </button>
           </div>
-          <div className="theme-seg lang-seg style-seg" role="group" aria-label={copy.mapStyle} data-style={props.mapStyle}>
+        </div>
+
+        <div className="menu-set">
+          <span className="menu-lbl" id="menuThemeLbl">
+            {copy.theme}
+          </span>
+          <div className="theme-seg" role="group" aria-labelledby="menuThemeLbl" data-mode={props.themePref}>
             <span
               className="theme-seg-thumb"
               aria-hidden="true"
-              style={{
-                transform: `translateX(${props.mapStyle === 'osm' ? 100 : 0}%)`,
-              }}
+              style={{ transform: `translateX(${THEME_MODES.findIndex((m) => m.id === props.themePref) * 100}%)` }}
             />
+            {THEME_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={props.themePref === m.id}
+                onClick={() => props.onSelectThemeMode(m.id)}
+              >
+                {copy[m.key]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="menu-set" id="mapStyleMenu">
+          <span className="menu-lbl" id="menuStyleLbl">
+            {copy.mapStyle}
+          </span>
+          <div className="theme-seg lang-seg style-seg" role="group" aria-labelledby="menuStyleLbl" data-style={props.mapStyle}>
+            <span className="theme-seg-thumb" aria-hidden="true" style={{ transform: `translateX(${props.mapStyle === 'osm' ? 100 : 0}%)` }} />
             {MAP_STYLES_SEG.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 role="menuitemradio"
                 aria-checked={props.mapStyle === s.id}
-                title={copy[s.full]}
                 onClick={() => props.onSelectMapStyle(s.id)}
               >
-                {copy[s.label]}
+                {copy[s.full]}
               </button>
             ))}
           </div>
         </div>
+
+        <div className="menu-set" id="glassBtn">
+          <span className="menu-lbl menu-lbl-row">
+            <label htmlFor="glassRange">{copy.liquidGlass}</label>
+            <span className="menu-val">{props.liquidGlassLevel}%</span>
+          </span>
+          <input
+            id="glassRange"
+            type="range"
+            className="glass-range"
+            min={0}
+            max={100}
+            step={1}
+            value={props.liquidGlassLevel}
+            style={{ '--fill': `${props.liquidGlassLevel}%` } as CSSProperties}
+            onChange={(e) => props.onChangeLiquidGlassLevel(Number(e.target.value))}
+          />
+        </div>
+
         {session && (
           <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
             {copy.logout}
@@ -359,15 +337,10 @@ const DirectionsHeader = memo(function DirectionsHeader({ route, destination, mo
           <Icon name="back" />
         </button>
         <div className="fields">
-          <div className="field">
-            <span
-              className="d"
-              style={{ background: 'var(--brand)', boxShadow: '0 0 0 3px color-mix(in srgb,var(--brand) 30%,transparent)' }}
-            />
+          <div className="field from" aria-label={`${copy.from}: ${copy.yourLoc}`}>
             {copy.yourLoc}
           </div>
-          <button className="field" id="dTo" onClick={onEditDestination}>
-            <span className="d" style={{ background: '#EA4335', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)' }} />
+          <button className="field to" id="dTo" aria-label={`${copy.to}: ${view.nameOf(view.resolve(destination))}`} onClick={onEditDestination}>
             {view.nameOf(view.resolve(destination))}
           </button>
         </div>
@@ -375,19 +348,19 @@ const DirectionsHeader = memo(function DirectionsHeader({ route, destination, mo
           <Icon name="swap" />
         </button>
       </div>
-      <div className="modes">
+      <div className="chips sheet-chips has-sel modes" role="group" aria-label={copy.vehicle}>
         {MODE_ICONS.map((icon, index) => {
           const minutes = route.placeholder ? null : view.eta(route, 'dry', index);
           return (
             <button
               key={icon}
-              className="mode"
+              className="chip chip-labeled"
               aria-pressed={mode === index}
               aria-label={minutes !== null ? `${copy.modes[index]}, ${minutes} ${copy.min}` : copy.modes[index]}
               onClick={() => onSelectMode(index)}
             >
               <Icon name={icon} />
-              {minutes !== null ? `${minutes} ${copy.min}` : '—'}
+              <span className="chip-lbl">{minutes !== null ? `${minutes} ${copy.min}` : '—'}</span>
             </button>
           );
         })}

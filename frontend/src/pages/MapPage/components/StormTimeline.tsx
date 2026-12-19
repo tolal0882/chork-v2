@@ -1,17 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Icon } from '../../../components/Icon';
-import { FORECAST_STEPS, LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { FORECAST_STEPS, levelOf } from '../../../lib/floodRisk';
+import { UI_LEVEL_COLOR } from '../uiLevel';
 import { spots } from '../../../services/floodData';
 import type { View } from '../../../types';
 import { useView } from '../ViewContext';
-
-function sampleCurve(values: number[], ratio: number): number {
-  const pos = ratio * (values.length - 1);
-  const lo = Math.floor(pos);
-  const hi = Math.min(values.length - 1, lo + 1);
-  const frac = pos - lo;
-  return values[lo] * (1 - frac) + values[hi] * frac;
-}
 
 interface StormTimelineProps {
   hidden: boolean;
@@ -20,17 +13,12 @@ interface StormTimelineProps {
   onSelect: (step: number) => void;
 }
 
-const CHART_W = 160;
-const CHART_H = 18;
-const yOf = (v: number) => CHART_H - v * (CHART_H - 5) - 2.5;
-
 /**
- * Compact draggable flood-prediction timeline (Now -> +60m).
- * The curve reflects actual predicted street flood depth across Phnom Penh
- * and the thumb rides directly along the curve.
+ * Floating flood forecast for the map (Now -> +60m): a pill that says what happens next,
+ * opening to a straight slider over the deepest predicted street flood in Phnom Penh.
  */
 export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, onSelect }: StormTimelineProps) {
-  const { copy, step, floodRev } = useView();
+  const { copy, step, floodRev, clock } = useView();
   const trackRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [compact, setCompact] = useState(true);
@@ -69,23 +57,23 @@ export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, o
   };
 
   // Peak predicted flood depth across Phnom Penh at each 15-minute step
-  const { stepDepths, normalized, linePath, areaPath } = useMemo(() => {
-    const sd = FORECAST_STEPS.map((s) => spots.reduce((mx, sp) => Math.max(mx, sp.d[s] ?? 0), 0));
-    const peak = Math.max(40, ...sd);
-    const norm = sd.map((d) => Math.min(1, d / peak));
-    const pts = norm.map((v, i) => [(i / (norm.length - 1)) * CHART_W, yOf(v)]);
-    const line = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-    const area = `${line} L ${CHART_W} ${CHART_H} L 0 ${CHART_H} Z`;
-    return { stepDepths: sd, normalized: norm, linePath: line, areaPath: area };
-  }, [floodRev]);
+  const stepDepths = useMemo(
+    () => FORECAST_STEPS.map((s) => spots.reduce((mx, sp) => Math.max(mx, sp.d[s] ?? 0), 0)),
+    [floodRev],
+  );
 
   const currentDepth = stepDepths[step] ?? 0;
   const level = levelOf(currentDepth);
-  const timeLabel = step === 0 ? copy.now : `+${step * 15}m`;
-  const floodLabel = `${currentDepth} cm · ${level === 'safe' ? copy.plovChrok : copy[level]}`;
+  const timeLabel = step === 0 ? copy.now : clock(step * 15);
+  const floodLabel = `${currentDepth} cm, ${level === 'safe' ? copy.plovChrok : copy[level]}`;
 
-  const fillX = ratio * CHART_W;
-  const thumbTopPct = (yOf(sampleCurve(normalized, ratio)) / CHART_H) * 100;
+  /* The pill says what happens from now: water already here, the first step that reaches 10 cm, or a dry hour. */
+  const nowDepth = stepDepths[0] ?? 0;
+  const firstWetStep = stepDepths.findIndex((depth) => depth >= 10);
+  const pillLabel =
+    nowDepth >= 10 ? copy.fcWaterNow(nowDepth) : firstWetStep > 0 ? copy.fcDrySoon(clock(firstWetStep * 15)) : copy.fcDryHour;
+  const pillLevel = levelOf(nowDepth >= 10 ? nowDepth : 0);
+
 
   return (
     <div
@@ -94,15 +82,15 @@ export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, o
       role="group"
       aria-label={copy.storm}
       hidden={hidden}
-      style={{ '--sc': LEVEL_COLOR[level] } as CSSProperties}
+      style={{ '--sc': compact ? (pillLevel === 'safe' ? 'var(--ui-accent)' : UI_LEVEL_COLOR[pillLevel]) : UI_LEVEL_COLOR[level] } as CSSProperties}
     >
       <button
         type="button"
         className="sic"
         id="stormIco"
         aria-expanded={!compact}
-        aria-label={compact ? 'Expand flood forecast timeline' : 'Compact flood forecast timeline'}
-        title={compact ? 'Expand flood forecast timeline' : 'Compact flood forecast timeline'}
+        aria-label={compact ? copy.fcOpen : copy.fcClose}
+        title={compact ? copy.fcOpen : copy.fcClose}
         onClick={() => setCompact((v) => !v)}
       >
         <Icon name="drop" />
@@ -116,7 +104,7 @@ export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, o
           aria-hidden={!compact}
           onClick={() => setCompact(false)}
         >
-          {timeLabel} · {currentDepth} cm
+          {pillLabel}
         </button>
 
         <div className="rain-tl" aria-hidden={compact}>
@@ -149,22 +137,22 @@ export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, o
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" className="rain-tl-svg" aria-hidden="true">
-              <defs>
-                <clipPath id="rainTlClip">
-                  <rect x="0" y="0" width={fillX} height={CHART_H} />
-                </clipPath>
-              </defs>
-              <path d={areaPath} className="rain-tl-bg" />
-              <path d={areaPath} className="rain-tl-fill" clipPath="url(#rainTlClip)" />
-              <path d={linePath} className="rain-tl-stroke" />
-            </svg>
-            <span className="rain-tl-thumb" style={{ left: `${ratio * 100}%`, top: `${thumbTopPct}%` }} />
+            <i className="rain-tl-rail" aria-hidden="true">
+              <i className="rain-tl-fill" style={{ width: `${ratio * 100}%` }} />
+            </i>
+            <span className="rain-tl-thumb" style={{ left: `${ratio * 100}%` }} />
           </div>
           <div className="rain-tl-ticks" aria-hidden="true">
             {FORECAST_STEPS.map((i) => (
-              <span key={i} className={i === step ? 'on' : ''}>
-                {i ? `+${i * 15}` : copy.now}
+              <span
+                key={i}
+                className={i === step ? 'on' : ''}
+                style={{
+                  left: `${(i / (FORECAST_STEPS.length - 1)) * 100}%`,
+                  transform: 'translateX(-50%)',
+                }}
+              >
+                {i ? clock(i * 15, true) : copy.now}
               </span>
             ))}
           </div>

@@ -19,7 +19,11 @@ export function formatDistance(lang: Lang, meters: number): string {
     : `${(meters / 1000).toFixed(1)} ${copy.km}`;
 }
 
-export function clockText(lang: Lang, minutesFromNow: number): string {
+/** Clock time a number of minutes from now: "8:35 pm" in English, or "8:35" when short. */
+export function clockText(lang: Lang, minutesFromNow: number, short = false): string {
   const date = new Date(Date.now() + minutesFromNow * 60000);
-  return date.toLocaleTimeString(lang === 'km' ? 'km-KH' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (lang === 'km') return date.toLocaleTimeString('km-KH', { hour: '2-digit', minute: '2-digit' });
+  const hours = date.getHours();
+  const time = `${hours % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return short ? time : `${time} ${hours < 12 ? 'am' : 'pm'}`;
 }

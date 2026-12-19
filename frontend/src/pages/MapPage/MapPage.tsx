@@ -192,27 +192,6 @@ export function MapPage({ session, onOpenLogin }: MapPageProps) {
             onExit={commands.exitNavigation}
             onRecenter={commands.recenter}
           />
-          {dash.locationPromptOpen && !searching && !navigating && (
-            <div className="gps-prompt glass" role="dialog" aria-label={dash.viewContext.copy.gpsPromptTitle}>
-              <div className="gps-prompt-ico" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z" />
-                </svg>
-              </div>
-              <div className="gps-prompt-body">
-                <strong>{dash.viewContext.copy.gpsPromptTitle}</strong>
-                <span>{dash.viewContext.copy.gpsPromptDesc}</span>
-              </div>
-              <div className="gps-prompt-actions">
-                <button type="button" className="gps-btn-ghost" onClick={commands.dismissLocationPrompt}>
-                  {dash.viewContext.copy.gpsNotNow}
-                </button>
-                <button type="button" className="gps-btn-primary" onClick={commands.requestLiveLocation} disabled={dash.gpsStatus === 'requesting'}>
-                  {dash.gpsStatus === 'requesting' ? dash.viewContext.copy.gpsLocating : dash.viewContext.copy.gpsAllow}
-                </button>
-              </div>
-            </div>
-          )}
           <Toast message={dash.toast.message} hidden={dash.toast.hidden} visible={dash.toast.visible} />
         </div>
       </ViewProvider>

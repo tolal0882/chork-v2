@@ -1,12 +1,36 @@
-import { memo, type CSSProperties, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Icon } from '../../../components/Icon';
 import type { IconName } from '../../../components/icons';
 import { SHICON } from '../../../data/places';
-import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { levelOf } from '../../../lib/floodRisk';
 import type { FloodSpot, Place, Ref, Shelter } from '../../../types';
+import { UI_LEVEL_COLOR } from '../uiLevel';
 import { useView } from '../ViewContext';
 
-const SHELTER_BG = { P: '#1A73E8', K: '#E37400', M: '#9334E6' } as const;
+interface FloodRowProps {
+  depthCm: number;
+  title: string;
+  /** District, when the data has one. */
+  district?: string;
+  distance: string;
+  onClick: () => void;
+}
+
+/** One flood in a list: depth coloured by level, street, district and distance. */
+export const FloodRow = memo(function FloodRow({ depthCm, title, district, distance, onClick }: FloodRowProps) {
+  return (
+    <button className="row frow" onClick={onClick}>
+      <span className="fdepth" style={{ color: UI_LEVEL_COLOR[levelOf(depthCm)] }}>
+        {depthCm} cm
+      </span>
+      <span className="fbody">
+        <span className="t">{title}</span>
+        {district ? <span className="m">{district}</span> : null}
+      </span>
+      <span className="r">{distance}</span>
+    </button>
+  );
+});
 
 interface PlaceRowProps {
   target: Ref;
@@ -20,30 +44,32 @@ export const PlaceRow = memo(function PlaceRow({ target, right, onOpen }: PlaceR
   const view = useView();
   const { copy, step } = view;
   const record = view.resolve(target);
-  let icon: IconName = 'pin';
-  const style: CSSProperties = { background: 'var(--chip)', color: 'var(--ink)' };
-  let subtitle: string;
 
+  if (target.kind === 's') {
+    const spot = record as FloodSpot;
+    return (
+      <FloodRow
+        depthCm={spot.d[step] ?? 0}
+        title={view.nameOf(record)}
+        distance={view.distance(record)}
+        onClick={() => onOpen(target)}
+      />
+    );
+  }
+
+  let icon: IconName = 'pin';
+  let subtitle: string;
   if (target.kind === 'h') {
     const shelter = record as Shelter;
     icon = SHICON[shelter.ty] as IconName;
-    style.background = SHELTER_BG[shelter.ty];
-    style.color = '#fff';
     subtitle = copy.type[shelter.ty];
-  } else if (target.kind === 's') {
-    const spot = record as FloodSpot;
-    const level = levelOf(spot.d[step]);
-    icon = 'drop';
-    style.background = `color-mix(in srgb,${LEVEL_COLOR[level]} 22%,transparent)`;
-    style.color = LEVEL_COLOR[level];
-    subtitle = `${spot.d[step]} cm · ${copy[level]}`;
   } else {
     subtitle = (record as Place).sub || copy.type.p;
   }
 
   return (
     <button className="row" onClick={() => onOpen(target)}>
-      <span className="ic" style={style}>
+      <span className="ic">
         <Icon name={icon} />
       </span>
       <span>

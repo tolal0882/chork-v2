@@ -9,13 +9,23 @@ export const en = {search:'Search Phnom Penh',whereTo:'Where to?',chooseDestinat
   gpsPromptTitle:'Enable Live Location',gpsPromptDesc:'Allow Chrok to show your real GPS position, nearby flood alerts, and accurate routes.',gpsNotNow:'Not now',gpsAllow:'Allow Location',gpsLocating:'Locating…',
   gpsUnsupported:'GPS is not supported on this browser.',gpsActive:(m: number)=>`Live GPS active (±${m}m)`,gpsOutside:'GPS located outside Cambodia · showing Phnom Penh',gpsDenied:'Location blocked — allow Location in browser Settings, then tap Locate.',gpsRetry:'Unable to lock GPS right now — tap Locate to retry.',offRoute:'Off route · recalculating new path…',
   turns:{straight:'Continue straight',left:'Turn left',right:'Turn right',slleft:'Keep slight left',slright:'Keep slight right',uturn:'Make a U-turn'},turnArrive:'Arrive at',
-  open:'Open 24h',type:{M:'Mall · covered parking',P:'Petrol station · canopy',K:'Market · covered arcade',p:'Place',s:'Flood hotspot'},
-  forecast:'Waterline gauge',nearRisk:'Nearby streets',demo:'Demo · simulated forecasts and places',
+  open:'Open 24h',type:{M:'Mall, covered parking',P:'Petrol station, canopy',K:'Market, covered arcade',p:'Place',s:'Flood hotspot'},
+  forecast:'Waterline gauge',nearRisk:'Nearby streets',demo:'Demo, simulated forecasts and places',
   waterAhead:'Water ahead',dryStretch:'Dry stretch · Plov Chrok',plovChrok:'Plov Chrok',
   gaugeMarks:{moto:['Hub','Exhaust','Seat'],car:['Sill','Intake','Hood'],tuk:['Axle','Step','Bench'],walk:['Ankle','Knee','Waist']},
   rainLevel:['Light','Building','Heavy','Downpour','Peak'],
   arrived:'You have arrived',modes:['Motorbike','Car','Tuk-tuk','Walk'],away:'from you',home:'Home · Toul Kork',
   steps:['Head north on St. 289','Turn right onto Russian Blvd','Keep left past Phsar Thmei','Turn right onto Norodom Blvd','Arrive at'],m:'m',km:'km',
-  rerouted:'Flooding ahead · staying on dry route',storm:'Flood forecast',stormNow:'Flood water still rising',mapUnavailable:'Map unavailable',profile:'Profile',demoSession:'Demo session',demoAccess:'Demo access',login:'Log in',signedIn:'Signed in',accountSession:'Account active',logout:'Log out'};
+  rerouted:'Flooding ahead · staying on dry route',storm:'Flood forecast',stormNow:'Flood water still rising',mapUnavailable:'Map unavailable',profile:'Profile',demoSession:'Demo session',demoAccess:'Demo access',login:'Log in',signedIn:'Signed in',accountSession:'Account active',logout:'Log out',
+  fcDrySoon:(time: string)=>`Dry now, water by ${time}`,fcDryHour:'Dry for the next hour',fcWaterNow:(cm: number)=>`Water now, up to ${cm} cm`,fcOpen:'Open flood forecast',fcClose:'Close flood forecast',
+  floodsNow:'Floods now',floodsAt:(time: string)=>`Floods at ${time}`,floodsReach:(part: string)=>`Deep enough to reach your ${part}`,
+  parts:{moto:['wheel hub','exhaust','seat'],car:['door sill','air intake','hood'],tuk:['axle','step','bench'],walk:['ankle','knee','waist']},
+  lineNone:'No water here',lineUnder:(part: string)=>`Under your ${part}`,lineOver:(part: string)=>`Over your ${part}`,lineBetween:(over: string,under: string,close: boolean)=>`Over your ${over}, ${close?'just ':''}under the ${under}`,
+  waterNearNow:'Water near here now',waterNearAt:(time: string)=>`Water near here at ${time}`,clearSearch:'Clear search',vehicle:'Vehicle',
+  leaveNow:'Leave now',leaveAt:(time: string)=>`Leave at ${time}`,routeDry:'Dry route',routeDriest:'Driest route',routeFast:'Fastest',routeBalanced:'Balanced',
+  noWaterRoute:'No water on the way',waterAt:(cm: number,place: string)=>`${cm} cm of water at ${place}`,waterOnWay:(cm: number)=>`${cm} cm of water on the way`,
+  routeMeta:(distance: string,time: string)=>`${distance}, arrive ${time}`,startDry:'Start dry route',startDriest:'Start driest route',startFast:'Start fastest route',startBalanced:'Start balanced route',from:'From',to:'To',
+  noWaterNav:'No water on this route',aheadOver:(cm: number,part: string)=>`${cm} cm ahead, over your ${part}`,aheadUnder:(cm: number,part: string)=>`${cm} cm ahead, under your ${part}`,end:'End',
+  notLoggedIn:'Not logged in',theme:'Theme'};
 
 export type Copy = typeof en;

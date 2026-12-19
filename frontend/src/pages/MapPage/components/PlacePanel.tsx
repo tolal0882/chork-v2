@@ -1,9 +1,11 @@
 import { memo, useMemo } from 'react';
 import { Icon } from '../../../components/Icon';
-import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { levelOf } from '../../../lib/floodRisk';
 import { distanceMeters } from '../../../lib/geometry';
 import { spots } from '../../../services/floodData';
 import type { FloodSpot, Place, PlaceRecord, Ref, Shelter } from '../../../types';
+import { UI_LEVEL_COLOR } from '../uiLevel';
+import { waterlineSentence } from '../waterline';
 import { useView } from '../ViewContext';
 import { ForecastSegment } from './ForecastSegment';
 import { VehicleWaterGauge } from './VehicleWaterGauge';
@@ -36,7 +38,7 @@ function nearestSpot(record: PlaceRecord): FloodSpot | null {
   return best;
 }
 
-/** Place detail: title, flood status, actions, and the 4-step depth forecast. */
+/** Place detail: title, actions, water depth with the vehicle gauge, and the 5-step depth forecast. */
 export const PlacePanel = memo(function PlacePanel({ target, saved, alertsOn, starting, onDirections, onStart, onSave, onAlert, onShare, onSelectStep, onSelectMode }: PlacePanelProps) {
   const view = useView();
   const { copy, step } = view;
@@ -46,7 +48,7 @@ export const PlacePanel = memo(function PlacePanel({ target, saved, alertsOn, st
   const currentDepth = spot ? (spot.d[step] ?? 0) : 0;
   const level = levelOf(currentDepth);
   const subtitle =
-    kind === 'h' ? `${copy.type[(record as Shelter).ty]} · ${copy.open}` : kind === 's' ? copy.type.s : (record as Place).sub || copy.type.p;
+    kind === 'h' ? `${copy.type[(record as Shelter).ty]}, ${copy.open}` : kind === 's' ? copy.type.s : (record as Place).sub || copy.type.p;
   const isSaved = Boolean(saved[kind + target.i]);
   const alertOn = Boolean(alertsOn[target.i]);
 
@@ -55,28 +57,23 @@ export const PlacePanel = memo(function PlacePanel({ target, saved, alertsOn, st
       <div>
         <h1 className="h1">{view.nameOf(record)}</h1>
         <div className="sub">
-          {subtitle} · {view.distance(record)} {copy.away}
+          {subtitle}, {view.distance(record)} {copy.away}
         </div>
       </div>
-      <span className="status" style={{ color: LEVEL_COLOR[level] }}>
-        <i />
-        {kind === 's' ? `${currentDepth} cm · ${copy[level]}` : `${copy.nearRisk}: ${copy[level]}`}
-      </span>
       <div className="acts">
         {kind !== 's' ? (
           <>
             <button className="act pri" id="pDir" onClick={onDirections}>
-              <Icon name="dir" style={{ color: '#fff' }} />
               {copy.dir}
             </button>
             <button className={`act${starting ? ' is-loading' : ''}`} id="pStart" disabled={starting} onClick={onStart}>
-              {starting ? <span className="btn-spin dark" aria-hidden="true" /> : <Icon name="nav" />}
+              {starting ? <span className="btn-spin dark" aria-hidden="true" /> : null}
               {starting ? copy.calculating : copy.start}
             </button>
           </>
         ) : (
-          <button className={`act ${alertOn ? 'pri' : ''}`} id="pAlert" onClick={onAlert}>
-            <Icon name="bell" />
+          <button className="act pri" id="pAlert" aria-pressed={alertOn} onClick={onAlert}>
+            <Icon name="bell" style={alertOn ? { fill: 'currentColor' } : undefined} />
             {alertOn ? copy.alertOn : copy.alertMe}
           </button>
         )}
@@ -102,8 +99,12 @@ export const PlacePanel = memo(function PlacePanel({ target, saved, alertsOn, st
       </div>
       {spot && (
         <>
-          <div className="sec">
-            {copy.forecast} · {view.nameOf(spot)}
+          <div className="wl">
+            <div className="wl-when">{step === 0 ? copy.waterNearNow : copy.waterNearAt(view.clock(step * 15))}</div>
+            <div className="wl-depth" style={{ color: UI_LEVEL_COLOR[level] }}>
+              {currentDepth} cm
+            </div>
+            <div className="wl-line">{waterlineSentence(copy, currentDepth, view.mode)}</div>
           </div>
           <VehicleWaterGauge depthCm={currentDepth} onSelectMode={onSelectMode} />
           <ForecastSegment depths={spot.d} onSelect={onSelectStep} />

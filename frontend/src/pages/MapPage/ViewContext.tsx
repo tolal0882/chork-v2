@@ -11,7 +11,8 @@ export interface LocaleContextValue {
   /** Distance from "home" to a record, formatted for the active language. */
   distance: (record: PlaceRecord) => string;
   formatMeters: (meters: number) => string;
-  clock: (minutesFromNow: number) => string;
+  /** Clock time from now; short drops the am/pm. */
+  clock: (minutesFromNow: number, short?: boolean) => string;
   homeRev: number;
   floodRev: number;
 }

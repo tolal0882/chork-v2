@@ -47,7 +47,6 @@ export function useDashboard() {
   const [focusSearchTick, setFocusSearchTick] = useState(0);
   const [routeLoading, setRouteLoading] = useState(false);
   const [startingNav, setStartingNav] = useState(false);
-  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'requesting' | 'active' | 'denied'>('idle');
   const [locateMode, setLocateMode] = useState<'idle' | 'located' | 'compass'>('idle');
   const locateModeRef = useRef<'idle' | 'located' | 'compass'>('idle');
@@ -292,7 +291,6 @@ export function useDashboard() {
       const speedMps = Math.max(0, pos.coords.speed ?? 0);
       const inside = isInPhnomPenh(lat, lng);
       setGpsStatus('active');
-      setLocationPromptOpen(false);
       setLiveMotion(speedMps, accuracy);
       try {
         sessionStorage.setItem('chrok-gps-choice', 'granted');
@@ -423,7 +421,6 @@ export function useDashboard() {
           gpsWatchRef.current = null;
         }
         setGpsStatus('denied');
-        setLocationPromptOpen(false);
         showToast(t().gpsDenied);
       } else {
         setGpsStatus('idle');
@@ -454,32 +451,16 @@ export function useDashboard() {
       };
     }
 
-    let dismissed = false;
-    try {
-      dismissed = sessionStorage.getItem('chrok-gps-choice') === 'dismissed';
-    } catch {
-      /* ignore */
-    }
-
-    // If browser already granted permission (e.g. Chrome), start silently;
-    // otherwise show the user-gesture prompt so iPad/iPhone Safari opens the native dialog cleanly.
+    // If the browser already granted permission, start silently. Otherwise wait:
+    // the locate button asks for location when the user taps it.
     if (navigator.permissions?.query) {
       navigator.permissions
         .query({ name: 'geolocation' })
         .then((perm) => {
           if (cancelled || !mountedRef.current) return;
-          if (perm.state === 'granted') {
-            startGpsWatch(true);
-          } else if (!dismissed) {
-            setLocationPromptOpen(true);
-          }
+          if (perm.state === 'granted') startGpsWatch(true);
         })
-        .catch(() => {
-          if (cancelled || !mountedRef.current) return;
-          if (!dismissed) setLocationPromptOpen(true);
-        });
-    } else if (!dismissed) {
-      setLocationPromptOpen(true);
+        .catch(() => {});
     }
 
     return () => {
@@ -578,7 +559,7 @@ export function useDashboard() {
       nameOf,
       distance: (record) => formatDistance(state.lang, distanceMeters(HOME, record.p)),
       formatMeters: (meters) => formatDistance(state.lang, meters),
-      clock: (minutes) => clockText(state.lang, minutes),
+      clock: (minutes, short) => clockText(state.lang, minutes, short),
       homeRev,
       floodRev,
     }),
@@ -634,7 +615,6 @@ export function useDashboard() {
             setHomeLocation([lat, lng]);
             setHomeRev((r) => r + 1);
             setGpsStatus('active');
-            setLocationPromptOpen(false);
             map()?.draw();
             if (gpsWatchRef.current === null) startGpsWatch(false);
             done([lat, lng]);
@@ -1097,22 +1077,6 @@ export function useDashboard() {
         });
       },
 
-      requestLiveLocation() {
-        trackUserAction('gps_prompt_allow', {}, HOME);
-        startGpsWatch(true, true);
-        startCompassWatch();
-      },
-
-      dismissLocationPrompt() {
-        trackUserAction('gps_prompt_dismiss', {}, HOME);
-        setLocationPromptOpen(false);
-        try {
-          sessionStorage.setItem('chrok-gps-choice', 'dismissed');
-        } catch {
-          /* ignore */
-        }
-      },
-
       goHome() {
         routeReqRef.current++;
         if (routeDebounceRef.current !== null) {
@@ -1285,7 +1249,6 @@ export function useDashboard() {
     liquidGlass,
     localeContext,
     locateMode,
-    locationPromptOpen,
     mapElementRef,
     mapFailed,
     mapStyle,

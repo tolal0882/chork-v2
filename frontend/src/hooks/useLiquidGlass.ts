@@ -3,12 +3,9 @@ import { getPreference, setPreference } from '../lib/platform/preferences';
 
 export type GlassMode = 'on' | 'off';
 
-/** Default Liquid Glass 0% (OFF) on Android phones/tablets, and 50% for iOS, iPadOS, macOS, and Windows. */
+/** Liquid Glass starts at 0% (solid panels) on every platform; a saved level still wins. */
 export function defaultGlassLevelForPlatform(): number {
-  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
-    return 0;
-  }
-  return 50;
+  return 0;
 }
 
 export function defaultGlassForPlatform(): GlassMode {

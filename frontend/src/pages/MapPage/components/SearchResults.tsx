@@ -46,11 +46,6 @@ const CAT_BADGE: Record<string, string> = {
   office: 'Office',
 };
 
-const POI_IC_STYLE = {
-  background: 'color-mix(in srgb,var(--brand) 14%,var(--chip))',
-  color: 'var(--brand)',
-};
-
 interface PoiRowProps {
   place: RemotePlace;
   lang: Lang;
@@ -64,12 +59,12 @@ const PoiRow = memo(function PoiRow({ place, lang, homeRev: _homeRev, onSelect }
   const displayName = lang === 'km' && place.name_km ? place.name_km : place.name;
   return (
     <button className="row" onClick={() => onSelect(place)}>
-      <span className="ic" style={POI_IC_STYLE}>
+      <span className="ic">
         <Icon name={place.category === 'fuel' ? 'fuel' : place.category === 'market' ? 'market' : place.category === 'mall' ? 'mall' : 'pin'} />
       </span>
       <span>
         <span className="t">{displayName}</span>
-        <span className="m">{catLabel}{place.address ? ` · ${place.address}` : ''}</span>
+        <span className="m">{catLabel}{place.address ? `, ${place.address}` : ''}</span>
       </span>
       <span className="r">{formatDistance(lang, distM)}</span>
     </button>
@@ -146,7 +141,7 @@ export const SearchResults = memo(function SearchResults({ open, query, purpose,
   const handleSelectPoi = useCallback(
     (p: RemotePlace) => {
       const catLabel = CAT_BADGE[p.category] ?? p.category;
-      const subLine = p.address || (p.subcategory && p.subcategory !== p.category ? `${catLabel} · ${p.subcategory}` : catLabel);
+      const subLine = p.address || (p.subcategory && p.subcategory !== p.category ? `${catLabel}, ${p.subcategory}` : catLabel);
       const ref = setCustomPin([p.lat, p.lng], p.name, p.name_km || p.name, subLine);
       onOpen(ref);
     },

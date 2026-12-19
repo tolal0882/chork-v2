@@ -4,9 +4,10 @@ import type { IconName } from '../../../components/icons';
 import { HOME, shelters, spots } from '../../../services/floodData';
 import { fetchFloodImpact, startVisibilityPolling, type RemoteFloodImpactZone } from '../../../services/apiClient';
 import { distanceMeters } from '../../../lib/geometry';
-import type { LatLng, Lang, Ref } from '../../../types';
+import type { LatLng, Ref } from '../../../types';
+import { highestPartReached } from '../waterline';
 import { useView } from '../ViewContext';
-import { PlaceRow } from './PlaceRow';
+import { FloodRow, PlaceRow } from './PlaceRow';
 
 const CHIP_ICONS: IconName[] = ['shelter', 'fuel', 'market', 'drop'];
 
@@ -22,50 +23,17 @@ const FUEL_REFS: Ref[] = SHELTER_REFS.filter((ref) => shelters[ref.i].ty === 'P'
 const MARKET_REFS: Ref[] = SHELTER_REFS.filter((ref) => shelters[ref.i].ty === 'K');
 const HOME_REF: Ref = { kind: 'p', i: 0 };
 
-const SEVERITY_COLOR: Record<string, string> = {
-  Critical: '#EA4335',
-  High: '#F97316',
-  Moderate: '#F59E0B',
-  Low: '#22C55E',
-};
-
-interface ImpactZoneRowProps {
-  zone: RemoteFloodImpactZone;
-  lang: Lang;
-  distText: string;
-  onSelect: (zone: RemoteFloodImpactZone) => void;
-}
-
-const ImpactZoneRow = memo(function ImpactZoneRow({ zone, lang, distText, onSelect }: ImpactZoneRowProps) {
-  const color = SEVERITY_COLOR[zone.severity] ?? '#22C55E';
-  const title = lang === 'km' && zone.name_km ? zone.name_km : zone.name;
-  return (
-    <button className="row" onClick={() => onSelect(zone)}>
-      <span className="ic" style={{ background: `color-mix(in srgb,${color} 22%,transparent)`, color }}>
-        <Icon name="drop" />
-      </span>
-      <span>
-        <span className="t">{title}</span>
-        <span className="m">
-          {zone.predicted_depth_cm} cm · {zone.severity} ({zone.impact_pct}%) · {zone.khan}
-        </span>
-      </span>
-      <span className="r">{distText}</span>
-    </button>
-  );
-});
-
 /** The Explore panel: rain summary, category chips, and category or default lists. */
 export const ExplorePanel = memo(function ExplorePanel({ category, onOpen, onFocusLocation, onSelectCategory }: ExplorePanelProps) {
   const view = useView();
-  const { copy, step, lang, homeRev, floodRev } = view;
+  const { copy, step, lang, mode, homeRev, floodRev } = view;
   const [impactZones, setImpactZones] = useState<RemoteFloodImpactZone[] | null>(null);
 
   useEffect(() => {
     let active = true;
     const refreshImpact = () => {
       fetchFloodImpact(step).then((zones) => {
-        if (active && zones?.length) setImpactZones(zones);
+        if (active && zones?.length) setImpactZones([...zones].sort((a, b) => b.predicted_depth_cm - a.predicted_depth_cm));
       });
     };
     const stopPolling = startVisibilityPolling(refreshImpact, 15_000);
@@ -115,20 +83,25 @@ export const ExplorePanel = memo(function ExplorePanel({ category, onOpen, onFoc
 
   const renderImpactRows = (zones: RemoteFloodImpactZone[]) =>
     zones.map((z) => (
-      <ImpactZoneRow
+      <FloodRow
         key={`imp-${z.id}`}
-        zone={z}
-        lang={lang}
-        distText={view.formatMeters(distanceMeters(HOME, [z.lat, z.lng]))}
-        onSelect={handleOpenImpactZone}
+        depthCm={z.predicted_depth_cm}
+        title={lang === 'km' && z.name_km ? z.name_km : z.name}
+        district={z.khan}
+        distance={view.formatMeters(distanceMeters(HOME, [z.lat, z.lng]))}
+        onClick={() => handleOpenImpactZone(z)}
       />
     ));
+
+  /* The line under the Floods heading names the highest vehicle mark the deepest flood reaches. */
+  const deepest = impactZones?.length ? impactZones[0].predicted_depth_cm : floodRefs.length ? (spots[floodRefs[0].i].d[step] ?? 0) : 0;
+  const reachedPart = highestPartReached(copy, deepest, mode);
 
   const rows = (refs: Ref[]) => refs.map((ref) => <PlaceRow key={ref.kind + ref.i} target={ref} onOpen={onOpen} />);
 
   return (
     <>
-      <div className="chips sheet-chips" id="chips">
+      <div className={`chips sheet-chips${category >= 0 ? ' has-sel' : ''}`} id="chips">
         {copy.chips.map((label, index) => (
           <button
             key={label}
@@ -145,18 +118,25 @@ export const ExplorePanel = memo(function ExplorePanel({ category, onOpen, onFoc
       </div>
       {list ? (
         <>
-          <div className="sec">{copy.chips[category]}</div>
+          {category === 3 ? (
+            <div className="sec-head">
+              <h2 className="sec">{step === 0 ? copy.floodsNow : copy.floodsAt(view.clock(step * 15))}</h2>
+              {reachedPart ? <p className="sec-sub">{copy.floodsReach(reachedPart)}</p> : null}
+            </div>
+          ) : (
+            <h2 className="sec">{copy.chips[category]}</h2>
+          )}
           <div className="list">
             {category === 3 && impactZones?.length ? renderImpactRows(impactZones) : rows(list)}
           </div>
         </>
       ) : (
         <>
-          <div className="sec">{copy.alerts}</div>
+          <h2 className="sec">{copy.alerts}</h2>
           <div className="list">
             {topImpactZones ? renderImpactRows(topImpactZones) : rows(alerts)}
           </div>
-          <div className="sec">{copy.shelters}</div>
+          <h2 className="sec">{copy.shelters}</h2>
           <div className="list">{rows(nearby)}</div>
           <div className="list">
             <PlaceRow target={HOME_REF} onOpen={onOpen} />

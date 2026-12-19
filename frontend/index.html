@@ -42,7 +42,7 @@
     } else if (savedGlass !== null && savedGlass !== '' && Number.isFinite(Number(savedGlass))) {
       glassLevel = Math.max(0, Math.min(100, Math.round(Number(savedGlass))));
     } else {
-      glassLevel = /Android/i.test(navigator.userAgent || '') ? 0 : 50;
+      glassLevel = 0;
     }
     document.documentElement.dataset.glassLevel = String(glassLevel);
     document.documentElement.dataset.glass = glassLevel === 0 ? 'off' : 'on';

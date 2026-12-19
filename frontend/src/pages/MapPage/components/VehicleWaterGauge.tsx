@@ -1,27 +1,11 @@
 import { memo } from 'react';
 import { Icon } from '../../../components/Icon';
-import { LEVEL_COLOR, levelOf } from '../../../lib/floodRisk';
+import { MODE_KEYS, VEHICLE_SPECS, type VehicleKey } from '../waterline';
 import { useView } from '../ViewContext';
-
-type VehicleKey = 'moto' | 'car' | 'tuk' | 'walk';
-
-const MODE_KEYS: VehicleKey[] = ['moto', 'car', 'tuk', 'walk'];
-
-/**
- * Real-world heights (cm) calibrated directly to each SVG silhouette's exact
- * pixel anatomy on the y=92 road baseline (80px = maxCm).
- */
-const VEHICLE_SPECS: Record<VehicleKey, { maxCm: number; marks: [number, number, number] }> = {
-  moto: { maxCm: 112, marks: [18, 35, 80] },
-  car: { maxCm: 138, marks: [28, 52, 75] },
-  tuk: { maxCm: 148, marks: [25, 40, 62] },
-  walk: { maxCm: 175, marks: [14, 42, 78] },
-};
 
 interface VehicleWaterGaugeProps {
   depthCm: number;
   mode?: number;
-  compact?: boolean;
   onSelectMode?: (mode: number) => void;
 }
 
@@ -73,168 +57,56 @@ function VehicleSilhouette({ vehicle }: { vehicle: VehicleKey }) {
  * Side-view vehicle waterline gauge showing how predicted flood depth hits
  * your moto, tuk-tuk, car, or walking stride (hub -> exhaust -> seat).
  */
-export const VehicleWaterGauge = memo(function VehicleWaterGauge({ depthCm, mode, compact = false, onSelectMode }: VehicleWaterGaugeProps) {
+export const VehicleWaterGauge = memo(function VehicleWaterGauge({ depthCm, mode, onSelectMode }: VehicleWaterGaugeProps) {
   const view = useView();
   const { copy } = view;
   const activeMode = mode ?? view.mode ?? 0;
   const vehicle = MODE_KEYS[activeMode] ?? 'moto';
   const spec = VEHICLE_SPECS[vehicle];
   const marks = copy.gaugeMarks[vehicle];
-  const level = levelOf(depthCm);
   const clamped = Math.max(0, Math.min(spec.maxCm, depthCm));
 
   // Road baseline is at y=92, top of gauge is y=12 (80px tall scale)
   const baseY = 92;
   const scaleH = 80;
   const yFor = (cm: number) => baseY - (cm / spec.maxCm) * scaleH;
-  const waterY = yFor(clamped);
-  const waterH = Math.max(0, baseY - waterY);
+  const waterH = Math.max(0, baseY - yFor(clamped));
 
-  // Determine which threshold is breached
-  const statusText =
-    depthCm < 5
-      ? copy.safe
-      : depthCm < spec.marks[0]
-        ? `${copy.watch} · < ${marks[0]}`
-        : depthCm < spec.marks[1]
-          ? `${copy.watch} · ${marks[0]}`
-          : `${copy.avoid} · ${marks[1]}+`;
-
-  const waterFill =
-    level === 'avoid'
-      ? 'url(#wgWaterDeep)'
-      : level === 'watch'
-        ? 'url(#wgWaterMid)'
-        : 'url(#wgWaterClear)';
-
-  if (compact) {
-    return (
-      <div className="vg-compact" aria-label={`${depthCm} cm · ${statusText}`}>
-        <svg viewBox="0 0 180 98" className="vg-svg compact" aria-hidden="true">
-          <defs>
-            <linearGradient id="wgWaterClear" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#34D399" stopOpacity="0.48" />
-              <stop offset="100%" stopColor="#16A34A" stopOpacity="0.78" />
-            </linearGradient>
-            <linearGradient id="wgWaterMid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.58" />
-              <stop offset="100%" stopColor="#D97706" stopOpacity="0.86" />
-            </linearGradient>
-            <linearGradient id="wgWaterDeep" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#F87171" stopOpacity="0.68" />
-              <stop offset="100%" stopColor="#B91C1C" stopOpacity="0.92" />
-            </linearGradient>
-          </defs>
-          <line x1="12" y1={baseY} x2="168" y2={baseY} stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.5" />
-          <VehicleSilhouette vehicle={vehicle} />
-          {waterH > 0 && (
-            <g className="vg-water-group" style={{ transform: `translateY(${waterY}px)` }}>
-              <path
-                className="vg-wave"
-                d={`M 0 0 Q 22 -3 45 0 T 90 0 T 135 0 T 180 0 T 225 0 L 225 ${scaleH + 10} L 0 ${scaleH + 10} Z`}
-                fill={waterFill}
-              />
-              <path
-                className="vg-wave-crest"
-                d="M 0 0 Q 22 -3 45 0 T 90 0 T 135 0 T 180 0 T 225 0"
-                fill="none"
-                stroke="#7CE6F2"
-                strokeWidth="1.6"
-                strokeOpacity="0.85"
-              />
-            </g>
-          )}
-        </svg>
-      </div>
-    );
-  }
+  /* The stage is 120px tall and the silhouettes were drawn on a 240x100 box with the road at y=92. */
+  const STAGE_SCALE = 1.2;
+  const yPx = (cm: number) => yFor(Math.max(0, Math.min(spec.maxCm, cm))) * STAGE_SCALE;
+  const roadPx = baseY * STAGE_SCALE;
 
   return (
-    <div className="vg-card">
-      <div className="vg-head">
-        <div className="vg-readout">
-          <span className="vg-cm">{depthCm}</span>
-          <span className="vg-unit">cm</span>
-        </div>
-        <span className="vg-badge" style={{ '--vc': LEVEL_COLOR[level] } as React.CSSProperties}>
-          <i />
-          {statusText}
-        </span>
-      </div>
-
-      <div className="vg-stage">
-        <svg viewBox="0 0 240 100" className="vg-svg" role="img" aria-label={`${copy.modes[activeMode]} waterline at ${depthCm} cm`}>
-          <defs>
-            <linearGradient id="wgWaterClear" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#34D399" stopOpacity="0.46" />
-              <stop offset="100%" stopColor="#16A34A" stopOpacity="0.78" />
-            </linearGradient>
-            <linearGradient id="wgWaterMid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.58" />
-              <stop offset="100%" stopColor="#D97706" stopOpacity="0.86" />
-            </linearGradient>
-            <linearGradient id="wgWaterDeep" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#F87171" stopOpacity="0.68" />
-              <stop offset="100%" stopColor="#B91C1C" stopOpacity="0.92" />
-            </linearGradient>
-            <clipPath id="vgStageClip">
-              <rect x="0" y="0" width="240" height={baseY} rx="12" />
-            </clipPath>
-          </defs>
-
-          {/* Reference level lines (Hub / Exhaust / Seat) */}
-          {spec.marks.map((cm, idx) => {
-            const y = yFor(cm);
-            const hit = depthCm >= cm;
-            return (
-              <g key={cm} className={`vg-mark${hit ? ' hit' : ''}`}>
-                <line x1="8" y1={y} x2="176" y2={y} strokeDasharray="3 4" strokeWidth="1" />
-                <text x="182" y={y + 3.5} className="vg-mark-lbl">
-                  {marks[idx]} · {cm}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Road surface */}
-          <line x1="8" y1={baseY} x2="232" y2={baseY} className="vg-road" strokeWidth="1.5" />
-
-          {/* Vehicle */}
+    <div className="vg">
+      <div className="vg-stage" role="img" aria-label={`${copy.modes[activeMode]}, ${depthCm} cm`}>
+        <svg viewBox="0 0 240 100" className="vg-svg" aria-hidden="true">
           <VehicleSilhouette vehicle={vehicle} />
-
-          {/* Animated waterline clipped to stage */}
-          <g clipPath="url(#vgStageClip)">
-            <g className="vg-water-group" style={{ transform: `translateY(${waterH > 0 ? waterY : baseY + 6}px)` }}>
-              <path
-                className="vg-wave"
-                d={`M -45 0 Q -22.5 -3.5 0 0 T 45 0 T 90 0 T 135 0 T 180 0 T 225 0 T 270 0 L 270 ${scaleH + 14} L -45 ${scaleH + 14} Z`}
-                fill={waterFill}
-              />
-              <path
-                className="vg-wave-crest"
-                d="M -45 0 Q -22.5 -3.5 0 0 T 45 0 T 90 0 T 135 0 T 180 0 T 225 0 T 270 0"
-                fill="none"
-                stroke="#7CE6F2"
-                strokeWidth="1.7"
-                strokeOpacity="0.88"
-              />
-            </g>
-          </g>
         </svg>
+        {waterH > 0 && <div className="vg-water" style={{ top: yPx(clamped), height: roadPx - yPx(clamped) }} />}
+        {spec.marks.map((cm, idx) => (
+          <div key={cm} className={`vg-mark${depthCm >= cm ? ' hit' : ''}`} style={{ top: yPx(cm) }}>
+            <i />
+            <span>
+              {marks[idx]} {cm} cm
+            </span>
+          </div>
+        ))}
+        <div className="vg-road" style={{ top: roadPx }} />
       </div>
 
       {onSelectMode && (
-        <div className="vg-modes" role="group" aria-label="Vehicle">
+        <div className="chips sheet-chips has-sel vg-modes" role="group" aria-label={copy.vehicle}>
           {copy.modes.map((label, idx) => (
             <button
               key={label}
               type="button"
-              className="vg-mode-btn"
+              className="chip chip-labeled"
               aria-pressed={activeMode === idx}
               onClick={() => onSelectMode(idx)}
             >
               <Icon name={MODE_KEYS[idx]} />
-              <span>{label}</span>
+              <span className="chip-lbl">{label}</span>
             </button>
           ))}
         </div>
