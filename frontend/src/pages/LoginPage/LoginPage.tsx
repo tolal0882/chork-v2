@@ -20,8 +20,12 @@ function maskEmail(email: string): string {
   return `${name.slice(0, 2)}${'•'.repeat(Math.min(3, Math.max(1, name.length - 2)))}@${domain}`;
 }
 
+interface LoginPageProps {
+  onClose?: () => void;
+}
+
 /** The sign-in, register, recovery and verification screens. */
-export function LoginPage() {
+export function LoginPage({ onClose }: LoginPageProps) {
   const screen = useAuthScreen();
   const theme = useTheme();
   const [googleOpen, setGoogleOpen] = useState(false);
@@ -38,6 +42,18 @@ export function LoginPage() {
       if (previous) meta?.setAttribute('content', previous);
     };
   }, [screen, theme.isDark]);
+
+  useEffect(() => {
+    if (!onClose || googleOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, googleOpen]);
 
   const notify = (message: string) => {
     const id = Date.now();
@@ -59,28 +75,44 @@ export function LoginPage() {
       <style>{mobileCss}</style>
       <AnimatedMapBg theme={theme.theme} />
 
-      <button
-        type="button"
-        className="m-theme-toggle"
-        onClick={theme.toggle}
-        aria-label={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-        title={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      >
-        {theme.isDark ? (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-          </svg>
-        ) : (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
+      <div className="m-top-controls">
+        {onClose && (
+          <button
+            type="button"
+            className="m-back-btn"
+            onClick={onClose}
+            aria-label="Back to map"
+            title="Back to map"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+            <span>Back</span>
+          </button>
         )}
-        <span>{theme.isDark ? 'Day' : 'Night'}</span>
-      </button>
+        <button
+          type="button"
+          className="m-theme-toggle"
+          onClick={theme.toggle}
+          aria-label={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {theme.isDark ? (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          ) : (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          )}
+          <span>{theme.isDark ? 'Day' : 'Night'}</span>
+        </button>
+      </div>
 
       {screen === 'login' ? (
-        <MobileLogin />
+        <MobileLogin onGuest={onClose} />
       ) : (
         <>
           <main className="m-login" id="authMain">

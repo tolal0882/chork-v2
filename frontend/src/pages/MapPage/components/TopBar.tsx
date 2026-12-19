@@ -4,6 +4,7 @@ import type { IconName } from '../../../components/icons';
 import type { ThemePref } from '../../../hooks/useTheme';
 import { MAP_ATTRIBUTION } from '../../../lib/map/constants';
 import type { MapStyleId } from '../../../lib/map/customStyle';
+import type { Session } from '../../../services/session';
 import type { AppState, Lang, Ref, RouteModel, View } from '../../../types';
 import { useLocale, useView } from '../ViewContext';
 
@@ -32,6 +33,7 @@ interface TopBarProps {
   searchRef: RefObject<HTMLInputElement | null>;
   profileButtonRef: RefObject<HTMLButtonElement | null>;
   accountOpen: boolean;
+  session: Session | null;
   themePref: ThemePref;
   mapStyle: MapStyleId;
   liquidGlassLevel: number;
@@ -45,6 +47,7 @@ interface TopBarProps {
   onChangeLiquidGlassLevel: (level: number) => void;
   onToggleAccount: () => void;
   onCloseAccount: () => void;
+  onOpenLogin: () => void;
   onLogout: () => void;
   onSelectMode: (mode: number) => void;
   onEditDestination: () => void;
@@ -52,7 +55,7 @@ interface TopBarProps {
 
 /** Floating search bar, profile menu, category chips, and the directions header. */
 export const TopBar = memo(function TopBar(props: TopBarProps) {
-  const { view, lang, query, searchPurpose, cur, route, dirMode, accountOpen, profileButtonRef } = props;
+  const { view, lang, query, searchPurpose, cur, route, dirMode, accountOpen, profileButtonRef, session } = props;
   const locale = useLocale();
   const { copy } = locale;
   const searching = view === 'search';
@@ -176,8 +179,15 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
           className="profile-lang profile-switch"
           id="profileRowBtn"
           role="menuitem"
-          aria-expanded={profileDetailOpen}
-          onClick={() => setProfileDetailOpen((v) => !v)}
+          {...(session ? { 'aria-expanded': profileDetailOpen } : {})}
+          onClick={() => {
+            if (!session) {
+              props.onCloseAccount();
+              props.onOpenLogin();
+            } else {
+              setProfileDetailOpen((v) => !v);
+            }
+          }}
         >
           <span className="profile-switch-label">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -186,14 +196,16 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
             </svg>
             {copy.profile}
           </span>
-          <span className="profile-sub-tag">{copy.demoAccess}</span>
+          <span className="profile-sub-tag">
+            {!session ? copy.login : session.mode === 'user' ? copy.signedIn : copy.demoAccess}
+          </span>
         </button>
-        {profileDetailOpen && (
+        {session && profileDetailOpen && (
           <div className="profile-menu-head">
             <span className="profile-avatar">C</span>
             <span>
-              <b id="profileLabel">{copy.demoAccess}</b>
-              <small id="profileStatus">{copy.demoSession}</small>
+              <b id="profileLabel">{session.mode === 'user' ? copy.signedIn : copy.demoAccess}</b>
+              <small id="profileStatus">{session.mode === 'user' ? copy.accountSession : copy.demoSession}</small>
             </span>
           </div>
         )}
@@ -304,9 +316,11 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
             ))}
           </div>
         </div>
-        <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
-          {copy.logout}
-        </button>
+        {session && (
+          <button type="button" id="profileLogout" role="menuitem" ref={logoutRef} onClick={props.onLogout}>
+            {copy.logout}
+          </button>
+        )}
         <div className="menu-credits" dangerouslySetInnerHTML={ATTRIBUTION_HTML} />
       </div>
 

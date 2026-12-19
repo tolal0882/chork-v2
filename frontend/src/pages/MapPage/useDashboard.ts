@@ -1198,7 +1198,10 @@ export function useDashboard() {
       closeAccount() {
         setAccountOpen(false);
       },
-      logout: () => authService.signOut(),
+      logout() {
+        authService.signOut();
+        setAccountOpen(false);
+      },
     }),
     [
       nameOf,

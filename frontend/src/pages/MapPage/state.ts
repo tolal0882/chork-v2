@@ -15,7 +15,7 @@ export function createInitialState(lang: Lang): AppState {
     alertsOn: {},
     lay: { flood: true, radar: true, places: true, shelters: true, b3d: true, traffic: false },
     showLay: false,
-    drawerOpen: true,
+    drawerOpen: false,
     query: '',
     searchPurpose: 'place',
     searchReturn: 'explore',

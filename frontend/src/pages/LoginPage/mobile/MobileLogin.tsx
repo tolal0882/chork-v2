@@ -16,8 +16,12 @@ const icon = {
   'aria-hidden': true,
 } as const;
 
+interface MobileLoginProps {
+  onGuest?: () => void;
+}
+
 /** Phone layout of the sign-in screen (portrait + landscape liquid-glass mockups). */
-export function MobileLogin() {
+export function MobileLogin({ onGuest }: MobileLoginProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [shown, setShown] = useState(false);
@@ -49,7 +53,10 @@ export function MobileLogin() {
     });
   };
 
-  const guest = () => authService.startSession({ mode: 'demo', startedAt: new Date().toISOString() });
+  const guest = () => {
+    if (onGuest) onGuest();
+    else authService.startSession({ mode: 'demo', startedAt: new Date().toISOString() });
+  };
 
   return (
     <main className="m-login" id="authMain">

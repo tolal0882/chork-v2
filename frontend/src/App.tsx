@@ -1,15 +1,12 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSession } from './hooks/useSession';
-import { readSession } from './services/session';
 
 const loadLoginPage = () => import('./pages/LoginPage/LoginPage').then((module) => ({ default: module.LoginPage }));
-/* The map engine is the bulk of the bundle, so it only loads after sign-in. */
 const loadMapPage = () => import('./pages/MapPage/MapPage').then((module) => ({ default: module.MapPage }));
 
-/* Start fetching only the active route's chunk immediately without touching MapLibre when signed out. */
+/* Always preload the map so users enter the app immediately without a login gate. */
 if (typeof window !== 'undefined') {
-  if (readSession()) void loadMapPage();
-  else void loadLoginPage();
+  void loadMapPage();
 }
 
 const LoginPage = lazy(loadLoginPage);
@@ -26,25 +23,30 @@ function AppFallback({ label }: { label: string }) {
   );
 }
 
-/** Signed out: login page. Signed in: the map. There is no way past login without a session. */
+/** Enter directly into the map; login opens on demand from the profile menu. */
 export function App() {
   const session = useSession();
+  const [authOpen, setAuthOpen] = useState(false);
 
   useEffect(() => {
-    /* Drop the login screen's #hash once the app is open. */
-    if (session && location.hash) history.replaceState(null, '', location.pathname + location.search);
-  }, [session]);
+    if (session && authOpen) setAuthOpen(false);
+  }, [session, authOpen]);
 
-  if (!session) {
+  useEffect(() => {
+    /* Drop the login screen's #hash whenever the map is active. */
+    if (!authOpen && location.hash) history.replaceState(null, '', location.pathname + location.search);
+  }, [authOpen]);
+
+  if (authOpen) {
     return (
       <Suspense fallback={<AppFallback label="Loading sign in" />}>
-        <LoginPage />
+        <LoginPage onClose={() => setAuthOpen(false)} />
       </Suspense>
     );
   }
   return (
     <Suspense fallback={<AppFallback label="Loading Chrok" />}>
-      <MapPage />
+      <MapPage session={session} onOpenLogin={() => setAuthOpen(true)} />
     </Suspense>
   );
 }

@@ -6,6 +6,7 @@ import dashboardCss from '../../styles/dashboard.css?inline';
 import responsiveCss from '../../styles/responsive.css?inline';
 import { applyGlassLevel } from '../../hooks/useLiquidGlass';
 import { STORM_TINT } from '../../lib/floodRisk';
+import type { Session } from '../../services/session';
 import { DirectionsPanel } from './components/DirectionsPanel';
 import { ExplorePanel } from './components/ExplorePanel';
 import { MapControls } from './components/MapControls';
@@ -21,8 +22,13 @@ import { LocaleProvider, ViewProvider } from './ViewContext';
 
 const MAP_PAGE_STYLES = [maplibreCss, tokensCss, baseCss, dashboardCss, responsiveCss].join('\n');
 
-/** The signed-in app: a full-bleed 3D flood map with a search bar, panels and navigation. */
-export function MapPage() {
+interface MapPageProps {
+  session: Session | null;
+  onOpenLogin: () => void;
+}
+
+/** The main app: a full-bleed 3D flood map with a search bar, panels and navigation. */
+export function MapPage({ session, onOpenLogin }: MapPageProps) {
   const dash = useDashboard();
 
   const { state, commands, sheet, viewport } = dash;
@@ -84,6 +90,7 @@ export function MapPage() {
             searchRef={dash.searchRef}
             profileButtonRef={dash.profileButtonRef}
             accountOpen={dash.accountOpen}
+            session={session}
             themePref={dash.theme.pref}
             mapStyle={dash.mapStyle.style}
             liquidGlassLevel={dash.liquidGlass.level}
@@ -97,6 +104,7 @@ export function MapPage() {
             onChangeLiquidGlassLevel={commands.setLiquidGlassLevel}
             onToggleAccount={commands.toggleAccountMenu}
             onCloseAccount={commands.closeAccount}
+            onOpenLogin={onOpenLogin}
             onLogout={commands.logout}
             onSelectMode={commands.selectMode}
             onEditDestination={commands.openDestinationSearch}

@@ -16,6 +16,6 @@ export const en = {search:'Search Phnom Penh',whereTo:'Where to?',chooseDestinat
   rainLevel:['Light','Building','Heavy','Downpour','Peak'],
   arrived:'You have arrived',modes:['Motorbike','Car','Tuk-tuk','Walk'],away:'from you',home:'Home · Toul Kork',
   steps:['Head north on St. 289','Turn right onto Russian Blvd','Keep left past Phsar Thmei','Turn right onto Norodom Blvd','Arrive at'],m:'m',km:'km',
-  rerouted:'Flooding ahead · staying on dry route',storm:'Flood forecast',stormNow:'Flood water still rising',mapUnavailable:'Map unavailable',profile:'Profile',demoSession:'Demo session',demoAccess:'Demo access',logout:'Log out'};
+  rerouted:'Flooding ahead · staying on dry route',storm:'Flood forecast',stormNow:'Flood water still rising',mapUnavailable:'Map unavailable',profile:'Profile',demoSession:'Demo session',demoAccess:'Demo access',login:'Log in',signedIn:'Signed in',accountSession:'Account active',logout:'Log out'};
 
 export type Copy = typeof en;

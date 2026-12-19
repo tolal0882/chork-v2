@@ -139,12 +139,16 @@
   .chips{padding-bottom:4px}
   .dir-top{max-height:calc(100dvh - 240px);overflow-y:auto;border-radius:22px}
 
-  .sheet{left:var(--railLeft);right:auto;top:calc(var(--railY,140px) + 10px);bottom:auto;width:var(--drawerW);height:auto;max-height:calc(100% - var(--railY,140px) - 26px - env(safe-area-inset-bottom,0px));box-sizing:border-box;border:1px solid var(--gedge);border-radius:24px;overflow:hidden;box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh);transition:height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
-  .app[data-drawer="closed"] .sheet{top:calc(var(--railY,140px) + 10px);bottom:auto;height:58px;max-height:58px}
+  .sheet{left:var(--railLeft);right:auto;top:calc(var(--railY,140px) + 10px);bottom:auto;width:var(--drawerW);height:auto;max-height:calc(100% - var(--railY,140px) - 26px - env(safe-area-inset-bottom,0px));box-sizing:border-box;border:1px solid var(--gedge);border-radius:24px;overflow:hidden;box-shadow:inset 0 1px 0 var(--ghi),0 18px 48px -18px var(--gsh);transition:width .28s cubic-bezier(.2,.8,.2,1),height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1),border-radius .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
+  .app[data-drawer="closed"] .sheet{top:calc(var(--railY,140px) + 10px);bottom:auto;width:44px;height:44px;max-height:44px;border-radius:999px}
   .app[data-drawer="closed"] .sheet .pane{display:none}
-  .handle{display:flex;align-items:center;justify-content:flex-end;min-height:44px;padding:4px 10px;cursor:pointer;touch-action:auto}
+  .handle{display:flex;align-items:center;justify-content:flex-end;min-height:38px;padding:2px 8px;cursor:pointer;touch-action:auto}
+  .app[data-drawer="closed"] .handle{justify-content:center;min-height:44px;padding:0}
   .handle i{display:none}
-  .drawer-tog{display:grid}
+  .drawer-tog{display:grid;position:static;transform:none;width:36px;height:36px}
+  .app[data-drawer="closed"] .drawer-tog{width:44px;height:44px}
+  .drawer-tog svg.i{transform:rotate(180deg)}
+  .app[data-drawer="closed"] .drawer-tog svg.i{transform:rotate(0deg)}
   .pane{padding:2px 16px calc(18px + env(safe-area-inset-bottom,0px))}
 
   .spanel{inset:auto;left:var(--railLeft);right:auto;top:calc(78px + env(safe-area-inset-top,0px));bottom:auto;width:var(--drawerW);max-height:min(420px,calc(100dvh - 110px - var(--kb,0px)));box-sizing:border-box;padding:14px 16px;border-radius:20px}
@@ -170,4 +174,4 @@
   .toast{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
 }
 @media (prefers-reduced-motion:reduce){.sheet,.fab-r,.attr,.storm,#stormTint,.toast{transition:none}}
-@media (min-width:768px) and (min-height:600px){.profile-menu{right:0;top:66px}}
+@media (min-width:768px) and (min-height:600px){.profile-menu{left:calc(100% + 12px);right:auto;top:0;width:min(284px,calc(100vw - var(--drawerW) - 96px));max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}

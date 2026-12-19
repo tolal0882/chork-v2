@@ -193,11 +193,26 @@ body {
   background: var(--m-tint);
 }
 
-.m-theme-toggle {
+.m-top-controls {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
   right: max(14px, env(safe-area-inset-right));
   z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.m-top-controls > .m-theme-toggle:only-child {
+  margin-left: auto;
+}
+
+.m-back-btn,
+.m-theme-toggle {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -218,14 +233,17 @@ body {
   transition: transform 0.14s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
+.m-back-btn:hover,
 .m-theme-toggle:hover {
   border-color: var(--m-blue);
 }
 
+.m-back-btn:active,
 .m-theme-toggle:active {
   transform: scale(0.96);
 }
 
+.m-back-btn:focus-visible,
 .m-theme-toggle:focus-visible {
   outline: 2px solid var(--m-blue);
   outline-offset: 2px;
@@ -487,10 +505,15 @@ body {
     background: var(--m-tint-side);
   }
 
-  .m-theme-toggle {
+  .m-top-controls {
     left: max(16px, env(safe-area-inset-left));
     right: auto;
     top: max(12px, env(safe-area-inset-top));
+    justify-content: flex-start;
+  }
+
+  .m-top-controls > .m-theme-toggle:only-child {
+    margin-left: 0;
   }
 
   .m-login {
@@ -623,10 +646,15 @@ body {
     background: var(--m-tint-side);
   }
 
-  .m-theme-toggle {
+  .m-top-controls {
     left: 24px;
     right: auto;
     top: 20px;
+    justify-content: flex-start;
+  }
+
+  .m-top-controls > .m-theme-toggle:only-child {
+    margin-left: 0;
   }
 
   .m-login {
@@ -876,10 +904,15 @@ body {
 
 /* iPad / Tablet portrait: anchor login card cleanly in lower half so upper area showcases the chart */
 @media (min-width: 768px) and (min-height: 600px) and (orientation: portrait) {
-  .m-theme-toggle {
-    left: auto;
+  .m-top-controls {
+    left: 24px;
     right: 24px;
     top: 20px;
+    justify-content: space-between;
+  }
+
+  .m-top-controls > .m-theme-toggle:only-child {
+    margin-left: auto;
   }
   .m-login {
     justify-content: flex-end;
