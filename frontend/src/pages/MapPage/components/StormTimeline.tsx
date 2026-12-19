@@ -21,7 +21,7 @@ export const StormTimeline = memo(function StormTimeline({ hidden, stow, view, o
   const { copy, step, floodRev, clock } = useView();
   const trackRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const [compact, setCompact] = useState(true);
+  const [compact, setCompact] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
 
   useEffect(() => {
