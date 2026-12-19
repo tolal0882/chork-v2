@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSPro
  * Tablet/desktop needs both width and usable height. A phone rotated to
  * landscape can exceed 768px wide, but should keep the compact mobile frame.
  */
-const isWideNow = () => innerWidth >= 768 && innerHeight >= 600;
+export const isWideNow = () => innerWidth >= 768 && innerHeight >= 600;
 
 /** The CSS clamp for --drawerW resolved to pixels for MapLibre padding. */
 export function drawerWidthNow(): number {

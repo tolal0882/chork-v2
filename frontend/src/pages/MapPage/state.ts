@@ -1,6 +1,6 @@
 import type { AppState, Lang, LayerName, Ref, RouteKind, RouteModel } from '../../types';
 
-export function createInitialState(lang: Lang): AppState {
+export function createInitialState(lang: Lang, defaultDrawerOpen = false): AppState {
   return {
     lang,
     T: 0,
@@ -15,7 +15,7 @@ export function createInitialState(lang: Lang): AppState {
     alertsOn: {},
     lay: { flood: true, radar: true, places: true, shelters: true, b3d: true, traffic: false },
     showLay: false,
-    drawerOpen: false,
+    drawerOpen: defaultDrawerOpen,
     query: '',
     searchPurpose: 'place',
     searchReturn: 'explore',

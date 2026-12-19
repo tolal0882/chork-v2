@@ -15,7 +15,7 @@ import { useLiquidGlass } from '../../hooks/useLiquidGlass';
 import { useMapStyle } from '../../hooks/useMapStyle';
 import { useTheme, type ThemePref } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
-import { useViewport } from '../../hooks/useViewport';
+import { isWideNow, useViewport } from '../../hooks/useViewport';
 import type { Lang, LatLng, LayerName, NavRuntime, PlaceRecord, Ref, RouteKind, RouteModel, View } from '../../types';
 import { createInitialState, reducer } from './state';
 import type { LocaleContextValue, ViewContextValue } from './ViewContext';
@@ -34,7 +34,7 @@ export function useDashboard() {
   const searchRef = useRef<HTMLInputElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
 
-  const [state, dispatch] = useReducer(reducer, undefined, () => createInitialState(getPreference('lang', 'en') as Lang));
+  const [state, dispatch] = useReducer(reducer, undefined, () => createInitialState(getPreference('lang', 'en') as Lang, isWideNow()));
   const stateRef = useRef(state);
   stateRef.current = state;
 
