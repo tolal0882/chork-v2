@@ -3,14 +3,24 @@ import { authService } from '../../../services/authService';
 import { useDelayedSubmit } from '../useForm';
 import { emailOK, MESSAGES, phoneOK } from '../validation';
 
-const BASE = import.meta.env.BASE_URL;
+const LOGO_PATH =
+  'M1.01328e-06 10.7727L18.5812 0.0649356L37.1623 10.7727V17.2289L18.5812 6.5211L1.01328e-06 17.2289V10.7727ZM1.01328e-06 19.276H17.164V24.9448H5.8263V42.1088H17.164V47.7776H1.01328e-06V19.276ZM19.9984 19.276H25.6672V30.7711H31.336V19.276H37.1623V47.7776H31.336V36.4399H25.6672V47.7776H19.9984V19.276ZM39.9968 19.276H57.0032V30.7711H51.3344V24.9448H45.6656V30.7711H51.3344V36.4399H45.6656V47.7776H39.9968V19.276ZM51.3344 36.4399H57.0032V47.7776H51.3344V36.4399ZM59.8377 19.276H77.0016V47.7776H59.8377V19.276ZM65.5065 24.9448V42.1088H71.1753V24.9448H65.5065ZM79.836 19.276H85.5049V30.7711H91.1737V36.4399H85.5049V47.7776H79.836V19.276ZM91.1737 19.276H96.8425V30.7711H91.1737V19.276ZM91.1737 36.4399H96.8425V47.7776H91.1737V36.4399Z';
+
+/** CHROK wordmark from the Figma card; takes its colour from CSS so it follows day / night. */
+export function ChrokLogo({ className = 'm-logo' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 97 48" role="img" aria-label="CHROK">
+      <path d={LOGO_PATH} fill="currentColor" fillRule="evenodd" />
+    </svg>
+  );
+}
 const icon = {
   width: 20,
   height: 20,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.8,
+  strokeWidth: 1.7,
   strokeLinecap: 'round',
   strokeLinejoin: 'round',
   'aria-hidden': true,
@@ -20,7 +30,7 @@ interface MobileLoginProps {
   onGuest?: () => void;
 }
 
-/** Phone layout of the sign-in screen (portrait + landscape liquid-glass mockups). */
+/** Sign-in card, used on every screen size (desktop, tablet, phone portrait and landscape). */
 export function MobileLogin({ onGuest }: MobileLoginProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -61,7 +71,7 @@ export function MobileLogin({ onGuest }: MobileLoginProps) {
   return (
     <main className="m-login" id="authMain">
         <aside className="m-info" aria-label="Chrok features">
-          <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={79} height={39} />
+          <ChrokLogo />
           <p className="m-info-tag">See flooded streets before you ride.</p>
           <div className="m-card-sep" aria-hidden="true" />
           <div className="m-info-row">
@@ -96,25 +106,19 @@ export function MobileLogin({ onGuest }: MobileLoginProps) {
 
         <section className="m-card" aria-labelledby="mobileLoginTitle">
           <div className="m-brand">
-            <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
+            <ChrokLogo />
             <p>See flooded streets before you ride.</p>
           </div>
-          <div className="m-card-sep m-brand-sep" aria-hidden="true" />
           <form className="m-form" onSubmit={submit} noValidate>
             <div className="m-head">
               <div className="m-head-row">
                 <h1 id="mobileLoginTitle">Log in</h1>
                 <a className="m-forgot-inline" href="#forgot">Forgot password?</a>
               </div>
-              <p>Welcome back. Find your Plov Chrok dry route.</p>
             </div>
             <label className="m-field">
               <span className="m-label">Email or phone</span>
               <span className={`m-input${errors.identifier ? ' bad' : ''}`}>
-                <svg {...icon}>
-                  <rect x="3" y="5" width="18" height="14" rx="2" />
-                  <path d="m3 7 9 6 9-6" />
-                </svg>
                 <input
                   type="text"
                   inputMode="email"
@@ -128,14 +132,14 @@ export function MobileLogin({ onGuest }: MobileLoginProps) {
               </span>
               {errors.identifier && <span className="m-err">{errors.identifier}</span>}
             </label>
-            <label className="m-field">
-              <span className="m-label">Password</span>
+            <div className="m-field">
+              <div className="m-label-row">
+                <label className="m-label" htmlFor="mLoginPassword">Password</label>
+                <a href="#forgot">Forgot password?</a>
+              </div>
               <span className={`m-input${errors.password ? ' bad' : ''}`}>
-                <svg {...icon}>
-                  <rect x="5" y="11" width="14" height="10" rx="2" />
-                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-                </svg>
                 <input
+                  id="mLoginPassword"
                   type={shown ? 'text' : 'password'}
                   autoComplete="current-password"
                   placeholder="Your password"
@@ -158,9 +162,6 @@ export function MobileLogin({ onGuest }: MobileLoginProps) {
                 </button>
               </span>
               {errors.password && <span className="m-err">{errors.password}</span>}
-            </label>
-            <div className="m-forgot">
-              <a href="#forgot">Forgot password?</a>
             </div>
             <button className="m-primary" type="submit" disabled={loading}>
               {loading ? 'Logging in…' : 'Log in'}
@@ -170,11 +171,6 @@ export function MobileLogin({ onGuest }: MobileLoginProps) {
                 {status}
               </p>
             )}
-            <div className="m-or">
-              <span />
-              or
-              <span />
-            </div>
             <button className="m-guest" type="button" onClick={guest}>
               Continue as guest
             </button>

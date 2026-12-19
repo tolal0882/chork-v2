@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import mobileCss from './mobile/mobileLogin.css?inline';
-import { AnimatedMapBg } from './components/AnimatedMapBg';
-import { MobileLogin } from './mobile/MobileLogin';
+import { LoginArt } from './components/LoginArt';
+import { ChrokLogo, MobileLogin } from './mobile/MobileLogin';
 import { useAuthScreen } from './useAuthScreen';
 import { emailOK, phoneDigits } from './validation';
 
@@ -12,7 +12,6 @@ const RegisterScreen = lazy(() => import('./screens/RegisterScreen').then((m) =>
 const ResetScreen = lazy(() => import('./screens/ResetScreen').then((m) => ({ default: m.ResetScreen })));
 const VerifyScreen = lazy(() => import('./screens/VerifyScreen').then((m) => ({ default: m.VerifyScreen })));
 
-const BASE = import.meta.env.BASE_URL;
 const DEFAULT_MASKS = { email: 'yo•••@example.com', phone: '+855 •• ••• 482' };
 
 function maskEmail(email: string): string {
@@ -71,9 +70,9 @@ export function LoginPage({ onClose }: LoginPageProps) {
   };
 
   return (
-    <>
+    <div className="login-page" data-theme={theme.theme}>
       <style>{mobileCss}</style>
-      <AnimatedMapBg theme={theme.theme} />
+      <LoginArt theme={theme.theme} />
 
       <div className="m-top-controls">
         {onClose && (
@@ -84,10 +83,10 @@ export function LoginPage({ onClose }: LoginPageProps) {
             aria-label="Back to map"
             title="Back to map"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 18l-6-6 6-6" />
             </svg>
-            <span>Back</span>
+            <span>Back to map</span>
           </button>
         )}
         <button
@@ -98,12 +97,12 @@ export function LoginPage({ onClose }: LoginPageProps) {
           title={theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme.isDark ? (
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
             </svg>
           ) : (
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           )}
@@ -118,9 +117,8 @@ export function LoginPage({ onClose }: LoginPageProps) {
           <main className="m-login" id="authMain">
             <section className="m-card m-card-auth">
               <div className="m-brand">
-                <img src={`${BASE}chrok-logo.png`} alt="CHROK" width={95} height={47} />
+                <ChrokLogo />
               </div>
-              <div className="m-card-sep" aria-hidden="true" />
               <Suspense fallback={null}>
                 <RegisterScreen
                   active={screen === 'register'}
@@ -161,6 +159,6 @@ export function LoginPage({ onClose }: LoginPageProps) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
