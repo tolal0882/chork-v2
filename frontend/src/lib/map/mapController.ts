@@ -9,6 +9,7 @@ import { ensureBuildings, setBuildingVisibility } from './buildings';
 import { createCamera } from './camera';
 import { HOME_CAMERA, MAP_BOUNDS, supportsWebGL, type ThemeName } from './constants';
 import { getChrokMapStyle, getKhmerFontFaces, MAP_LIGHTS, type MapStyleId } from './customStyle';
+import { ensureFloodImageLayers } from './floodImages';
 import { ensureFloodLayers, stopRippleAnimation } from './floodLayer';
 import { createMarkerManager } from './markers';
 import { createNavigationSim, type Rider } from './navigationSim';
@@ -276,6 +277,7 @@ export function createMapController(env: MapEnv) {
       /* ignore radar init errors */
     }
     ensureFloodLayers(map);
+    ensureFloodImageLayers(map, baseTheme, 'chrok-flood-fill');
     ensureTrafficLayer(map, T, lay.traffic);
     ensureRouteLayers(map);
     ready = true;

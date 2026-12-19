@@ -8,6 +8,7 @@ import { levelOf } from '../floodRisk';
 import { alongPath, routeMidpoint } from '../geometry';
 import type { RouteService } from '../routeService';
 import { setBuildingVisibility } from './buildings';
+import { updateFloodImages } from './floodImages';
 import { updateFlood } from './floodLayer';
 import type { MarkerManager } from './markers';
 import type { createRadar } from './radar';
@@ -99,6 +100,7 @@ export function createScene(env: SceneEnv) {
       radar.setVisible(map, state.lay.radar && view !== 'nav' && view !== 'place', step);
       ensureTrafficLayer(map, step, state.lay.traffic);
       updateFlood(map, { show: showFlood, colors, spots, step, selectedIndex: cur && cur.kind === 's' ? cur.i : -1 });
+      updateFloodImages(map, showFlood, spots, step);
       setBuildingVisibility(map, state.lay.b3d);
       updateRoutes(map, { routesOn, route, view, selected: sel, step, colors: palette, maxWater: routeService.maxWater });
     }

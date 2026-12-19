@@ -2,6 +2,7 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { FloodSpot, LatLng } from '../../types';
 import { type Level } from '../floodRisk';
 import { labelAnchorId } from './anchor';
+import { hasFloodImage } from './floodImages';
 import { emptyFeatureCollection } from './constants';
 
 /**
@@ -312,6 +313,8 @@ export function updateFlood(map: MapLibreMap, { show, spots, step, selectedIndex
 
     for (let index = 0; index < spots.length; index += 1) {
       const spot = spots[index];
+      // Hotspots with a street-level flood image (floodImages.ts) skip the drawn shape.
+      if (hasFloodImage(spot)) continue;
       const depth = spot.d[step] ?? 0;
       const selected = selectedIndex === index;
       const { mainBear, crossBear } = bearingsForSpot(spot, index);
