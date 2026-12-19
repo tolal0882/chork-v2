@@ -1,4 +1,5 @@
 # Downloaded and generated files: recreate with fetch_dem.py, fetch_osm.py, fill_all.py
 data/
 __pycache__/
-preview*.html
+preview.html
+preview_v2.html

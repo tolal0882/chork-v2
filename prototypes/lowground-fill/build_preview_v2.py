@@ -1,6 +1,13 @@
-"""Self-contained preview for fill_v2.py: street map + 5 depth overlays, no network needed.
+"""Animated, self-contained preview for fill_v2.py. No network needed when opened.
 
-Run: uv run --no-project --with pillow python build_preview_v2.py   -> preview_v2.html
+The water is drawn live on the GPU (WebGL) from two small data images:
+when each pixel floods, and how deep it is at each timeline step. That lets the
+page show water flowing outward along streets, a moving surface that bends the
+map beneath it, light glints, rain ripples and a bright edge where water advances.
+The page itself is preview_anim_template.html; this script fills in the data.
+
+Run: uv run --no-project --with pillow --with numpy --with scipy python build_preview_v2.py
+     -> preview_v2.html
 """
 import base64
 import io
@@ -88,99 +95,73 @@ def night_overlay(day: Image.Image) -> Image.Image:
     return Image.fromarray(out, "RGBA")
 
 
-meta = json.loads((D / "v2_bounds.json").read_text())
-w, h = round(meta["w"] * SCALE), round(meta["h"] * SCALE)
-base = Image.open(D / "v2_basemap.jpg").resize((w, h), Image.LANCZOS)
-night_full = night_basemap(meta)
-night_full.save(D / "v2_basemap_night.jpg", quality=88)
-night = night_full.resize((w, h), Image.LANCZOS)
-day_full = [Image.open(D / f"v2_depth_step{i}.png") for i in range(5)]
-layers = [l.resize((w, h), Image.LANCZOS) for l in day_full]
-night_layers = [night_overlay(l).resize((w, h), Image.LANCZOS) for l in day_full]
-# Quick-look sheet of night mode at +30 and +60 for checking without a browser.
-sheet = Image.new("RGB", (w * 2 + 10, h), "black")
-for k, i in enumerate((2, 4)):
-    sheet.paste(Image.alpha_composite(night.convert("RGBA"), night_layers[i]).convert("RGB"), (k * (w + 10), 0))
-sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS).save(D / "v2_night_check.png")
-sx, sy = (v * SCALE for v in meta["seed_px"])
-ax, ay = (v * SCALE for v in meta["app_px"])
 
-imgs = "\n".join(
-    f'<img class="w day" data-step="{i}" alt="" src="data:image/png;base64,{b64(l, "PNG", optimize=True)}">'
-    for i, l in enumerate(layers)
-) + "\n" + "\n".join(
-    f'<img class="w night" data-step="{i}" alt="" src="data:image/png;base64,{b64(l, "PNG", optimize=True)}">'
-    for i, l in enumerate(night_layers)
-)
-html = f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prototype v2: street-level flood shape, Phsar Depot</title>
-<style>
-body{{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);transition:background .25s,color .25s;
-  --bg:#f4f5f7;--ink:#1c2330;--mute:#5a6474;--card:#fff;--edge:#0001}}
-body.dark{{--bg:#060D18;--ink:#E4ECF9;--mute:#A7BCD9;--card:#0F1C31;--edge:#1C2F4B}}
-body.dark .day, body:not(.dark) .night{{display:none !important}}
-.wrap{{max-width:{w}px;margin:0 auto;padding:16px}}
-h1{{font-size:17px;margin:0 0 4px}}
-p{{margin:0 0 12px;font-size:13px;color:var(--mute);line-height:1.45}}
-.map{{position:relative;width:100%;aspect-ratio:{w}/{h};border-radius:12px;overflow:hidden;box-shadow:0 2px 12px #0002}}
-.map img,.map svg{{position:absolute;inset:0;width:100%;height:100%}}
-.w{{display:none}}
-.ctrl{{position:sticky;top:8px;z-index:5;margin-bottom:12px;background:var(--card);border-radius:12px;padding:12px 14px;box-shadow:0 2px 10px #0003;border:1px solid var(--edge)}}
-.top{{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}}
-.seg{{display:inline-flex;border:1px solid var(--edge);border-radius:999px;padding:2px;background:var(--bg)}}
-.seg button{{border:0;background:none;color:var(--mute);font:600 12px system-ui;padding:5px 12px;border-radius:999px;cursor:pointer}}
-.seg button[aria-pressed=true]{{background:#2F6FD0;color:#fff}}
-input[type=range]{{width:100%}}
-.ticks{{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}}
-.row{{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px;gap:12px;flex-wrap:wrap}}
-.key{{display:flex;gap:14px;font-size:12px;color:var(--mute);align-items:center}}
-.dot{{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:4px}}
-small{{display:block;margin-top:10px;font-size:11px;color:var(--mute);opacity:.8}}
-</style></head><body><div class="wrap">
-<h1>Prototype v2: street-level flood shape · Phsar Depot</h1>
-<p>Water runs along streets first, buildings stay dry, and it grows in patches from the market.
-Darker blue means deeper. The colours are only for this preview; the shape is what's being tested.</p>
-<div class="ctrl">
-<div class="top"><b id="info"></b>
-<span class="seg" role="group" aria-label="Map theme"><button id="dayBtn" type="button">Day</button><button id="nightBtn" type="button">Night</button></span></div>
-<input id="step" type="range" min="0" max="4" value="2" aria-label="Timeline step">
-<div class="ticks"><span>Now</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span></div>
-<div class="row">
-<span class="key"><span><span class="dot" style="background:#dc3232"></span>Phsar Depot (OSM)</span>
-<span><span class="dot" style="border:3px solid #dc3232;width:6px;height:6px"></span>App's current point</span></span></div>
 
-</div>
-<div class="map">
-<img class="day" alt="Street map around Phsar Depot" src="data:image/jpeg;base64,{b64(base, "JPEG", quality=82)}">
-<img class="night" alt="Night map around Phsar Depot" src="data:image/jpeg;base64,{b64(night, "JPEG", quality=85)}">
-{imgs}
-<svg viewBox="0 0 {w} {h}" preserveAspectRatio="none">
-<circle cx="{ax:.1f}" cy="{ay:.1f}" r="7" fill="none" stroke="#ff4d4d" stroke-width="3"/>
-<circle cx="{sx:.1f}" cy="{sy:.1f}" r="7" fill="#ff4d4d" stroke="#fff" stroke-width="2"/>
-</svg>
-</div>
-<small>Day map © OpenStreetMap contributors · Buildings/roads: OpenStreetMap via OpenFreeMap · Elevation: Copernicus GLO-30 · Night map drawn in Chrok Midnight Monsoon colours (no labels)</small>
-</div>
-<script>
-const step = document.getElementById('step'), info = document.getElementById('info'),
-      dayBtn = document.getElementById('dayBtn'), nightBtn = document.getElementById('nightBtn');
-function apply() {{
-  const s = +step.value;
-  document.querySelectorAll('.w').forEach(el => el.style.display = +el.dataset.step === s ? 'block' : 'none');
-  info.textContent = (s ? '+' + s * 15 + ' min' : 'Now') + ' · flood forecast';
-}}
-function setTheme(dark) {{
-  document.body.classList.toggle('dark', dark);
-  dayBtn.setAttribute('aria-pressed', String(!dark));
-  nightBtn.setAttribute('aria-pressed', String(dark));
-}}
-dayBtn.onclick = () => setTheme(false);
-nightBtn.onclick = () => setTheme(true);
-step.oninput = apply;
-setTheme(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-apply();
-</script></body></html>"""
-(HERE / "preview_v2.html").write_text(html)
-print(f"{w}x{h}, {len(html) // 1024} KB")
+# ---------- flow timing: when does each pixel first get wet? ----------
+#
+# The page animates a continuous time T from -1 (before the rain) to 4 (+60 min).
+# Pixels wet at step k start flooding during (k-1, k]. Inside each new band the
+# water arrives in order of distance from the water that was already there, so
+# the edge creeps outward along the streets instead of fading in everywhere.
+# Step 0's water appears deepest-first during (-1, 0].
+ARRIVAL_MIN, ARRIVAL_MAX = -1.0, 4.2  # 4.2 = "never floods" (T never gets there)
+
+
+def flood_fields(alphas: list) -> tuple:
+    import numpy as np
+    from scipy import ndimage
+
+    wet = [a > 0 for a in alphas]
+    depth = [np.clip((a - 95) / 140, 0, 1) * (a > 0) for a in alphas]  # fill_v2 put depth in alpha
+    arrival = np.full(alphas[0].shape, ARRIVAL_MAX)
+    arrival[wet[0]] = -1 + 0.95 * (1 - depth[0][wet[0]]) ** 1.3
+    for k in range(1, 5):
+        new = wet[k] & ~wet[k - 1]
+        if not new.any():
+            continue
+        dist = ndimage.distance_transform_edt(~wet[k - 1])
+        far = max(1.0, float(np.percentile(dist[new], 97)))
+        arrival[new] = (k - 1) + 0.97 * np.clip(dist[new] / far, 0, 1) ** 0.85
+    return arrival, depth
+
+
+def to_channel(arr, lo, hi, size):
+    import numpy as np
+    v = np.clip((arr - lo) / (hi - lo), 0, 1)
+    return Image.fromarray((v * 255).round().astype("uint8"), "L").resize(size, Image.BILINEAR)
+
+
+if __name__ == "__main__":
+    import numpy as np
+
+    meta = json.loads((D / "v2_bounds.json").read_text())
+    w, h = round(meta["w"] * SCALE), round(meta["h"] * SCALE)
+    base = Image.open(D / "v2_basemap.jpg").resize((w, h), Image.LANCZOS)
+    night_full = night_basemap(meta)
+    night_full.save(D / "v2_basemap_night.jpg", quality=88)
+    night = night_full.resize((w, h), Image.LANCZOS)
+
+    alphas = [np.asarray(Image.open(D / f"v2_depth_step{i}.png").convert("RGBA"))[..., 3].astype("float64") for i in range(5)]
+    arrival, depth = flood_fields(alphas)
+    # Two RGB textures, no alpha (browsers premultiply alpha, which would corrupt the data):
+    #   A = arrival time, depth at Now, depth at +15;  B = depth at +30, +45, +60.
+    tex_a = Image.merge("RGB", [to_channel(arrival, ARRIVAL_MIN, ARRIVAL_MAX, (w, h)),
+                                to_channel(depth[0], 0, 1, (w, h)), to_channel(depth[1], 0, 1, (w, h))])
+    tex_b = Image.merge("RGB", [to_channel(depth[2], 0, 1, (w, h)), to_channel(depth[3], 0, 1, (w, h)),
+                                to_channel(depth[4], 0, 1, (w, h))])
+    sx, sy = (v * SCALE for v in meta["seed_px"])
+    ax, ay = (v * SCALE for v in meta["app_px"])
+
+    page = (HERE / "preview_anim_template.html").read_text()
+    for key, val in {
+        "__W__": str(w), "__H__": str(h),
+        "__BASE_DAY__": b64(base, "JPEG", quality=84),
+        "__BASE_NIGHT__": b64(night, "JPEG", quality=86),
+        "__TEX_A__": b64(tex_a, "PNG", optimize=True),
+        "__TEX_B__": b64(tex_b, "PNG", optimize=True),
+        "__SX__": f"{sx:.1f}", "__SY__": f"{sy:.1f}", "__AX__": f"{ax:.1f}", "__AY__": f"{ay:.1f}",
+        "__ARR_MIN__": str(ARRIVAL_MIN), "__ARR_MAX__": str(ARRIVAL_MAX),
+    }.items():
+        page = page.replace(key, val)
+    (HERE / "preview_v2.html").write_text(page)
+    print(f"{w}x{h}, {len(page) // 1024} KB")

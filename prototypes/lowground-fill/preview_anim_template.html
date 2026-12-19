@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype v2: animated street-level flood, Phsar Depot</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);transition:background .25s,color .25s;
+  --bg:#f4f5f7;--ink:#1c2330;--mute:#5a6474;--card:#fff;--edge:#0001;--accent:#2F6FD0}
+body.dark{--bg:#060D18;--ink:#E4ECF9;--mute:#A7BCD9;--card:#0F1C31;--edge:#1C2F4B;--accent:#4B8DF0}
+.wrap{max-width:__W__px;margin:0 auto;padding:16px}
+h1{font-size:17px;margin:0 0 4px}
+p{margin:0 0 12px;font-size:13px;color:var(--mute);line-height:1.45}
+.ctrl{position:sticky;top:8px;z-index:5;margin-bottom:12px;background:var(--card);border-radius:12px;padding:12px 14px;box-shadow:0 2px 10px #0003;border:1px solid var(--edge)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.left{display:flex;align-items:center;gap:10px}
+.play{border:0;background:var(--accent);color:#fff;font:600 12px system-ui;padding:6px 14px;border-radius:999px;cursor:pointer;min-width:78px}
+.time{font:700 14px system-ui;font-variant-numeric:tabular-nums;min-width:120px}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:999px;padding:2px;background:var(--bg)}
+.seg button{border:0;background:none;color:var(--mute);font:600 12px system-ui;padding:5px 12px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;gap:12px;flex-wrap:wrap;color:var(--mute)}
+.row label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.map{position:relative;width:100%;aspect-ratio:__W__/__H__;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px #0002;background:#0C1728}
+.map canvas,.map svg,.map img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nogl{position:absolute;inset:auto 12px 12px 12px;background:#000a;color:#fff;font-size:12px;padding:8px 10px;border-radius:8px}
+small{display:block;margin-top:10px;font-size:11px;color:var(--mute);opacity:.8}
+</style></head><body><div class="wrap">
+<h1>Prototype v2: street-level flood · Phsar Depot</h1>
+<p>Press Play to watch the water spread from the market along the streets over the next hour.
+Buildings stay dry; deeper water is stronger. The colours are only for this preview.</p>
+
+<div class="ctrl">
+  <div class="top">
+    <span class="left"><button id="play" class="play" type="button" aria-pressed="false">▶ Play</button>
+    <span class="time" id="time" aria-live="polite"></span></span>
+    <span class="seg" role="group" aria-label="Map theme"><button id="dayBtn" type="button">Day</button><button id="nightBtn" type="button">Night</button></span>
+  </div>
+  <input id="t" type="range" min="-1" max="4" step="0.01" value="2" aria-label="Forecast time">
+  <div class="ticks"><span>Dry</span><span>Now</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span></div>
+  <div class="row">
+    <span><span class="dot" style="background:#ff4d4d"></span>Phsar Depot (OSM) &nbsp;
+      <span class="dot" style="border:3px solid #ff4d4d;width:6px;height:6px"></span>App's current point</span>
+    <label><input id="rain" type="checkbox" checked> Rain ripples</label>
+  </div>
+</div>
+
+<div class="map" id="map">
+  <img id="fallback" alt="Street map around Phsar Depot" src="data:image/jpeg;base64,__BASE_DAY__" hidden>
+  <canvas id="gl" aria-label="Animated flood water over a street map of Phsar Depot" role="img"></canvas>
+  <svg viewBox="0 0 __W__ __H__" preserveAspectRatio="none" aria-hidden="true">
+    <circle cx="__AX__" cy="__AY__" r="7" fill="none" stroke="#ff4d4d" stroke-width="3"/>
+    <circle cx="__SX__" cy="__SY__" r="7" fill="#ff4d4d" stroke="#fff" stroke-width="2"/>
+  </svg>
+</div>
+<small>Day map © OpenStreetMap contributors · Buildings/roads: OpenStreetMap via OpenFreeMap · Elevation: Copernicus GLO-30 · Night map drawn in Chrok Midnight Monsoon colours (no labels)</small>
+</div>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);  // images are top-left origin
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+</script>
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform sampler2D uBase;   // street map (day or night)
+uniform sampler2D uA;      // r: arrival time, g: depth Now, b: depth +15
+uniform sampler2D uB;      // r: depth +30, g: depth +45, b: depth +60
+uniform vec2 uRes;         // texture size in px
+uniform float uT;          // forecast time, -1 (dry) .. 4 (+60 min)
+uniform float uTime;       // seconds, for surface motion
+uniform float uDark;       // 0 day, 1 night
+uniform float uFlow;       // 0..1, how fast the water is moving right now (edge glow)
+uniform float uRain;       // 0/1 rain ripples
+uniform float uArrMin, uArrMax;
+varying vec2 vUv;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+// Surface height: two layers of soft waves drifting in different directions.
+float surface(vec2 p, float t) {
+  // Broad, slow swells only: finer layers turned into glittery squiggles.
+  return noise(p * 1.0 + vec2(t * 0.30, t * 0.10)) * 0.65
+       + noise(p * 2.1 + vec2(-t * 0.18, t * 0.26)) * 0.35;
+}
+float depthAt(vec2 uv, float T) {
+  vec3 a = texture2D(uA, uv).rgb, b = texture2D(uB, uv).rgb;
+  float d = a.g;
+  d = mix(d, a.b, clamp(T, 0.0, 1.0));
+  d = mix(d, b.r, clamp(T - 1.0, 0.0, 1.0));
+  d = mix(d, b.g, clamp(T - 2.0, 0.0, 1.0));
+  d = mix(d, b.b, clamp(T - 3.0, 0.0, 1.0));
+  return d;
+}
+// Expanding rings from raindrops landing at random spots.
+float ripples(vec2 px, float t) {
+  float cell = 46.0, acc = 0.0;
+  vec2 c = floor(px / cell);
+  for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) {
+    vec2 id = c + vec2(float(dx), float(dy));
+    float h = hash(id);
+    float period = 2.2 + h * 1.8;
+    float life = fract(t / period + h * 7.13);
+    vec2 centre = (id + vec2(hash(id + 3.1), hash(id + 7.7)) * 0.8 + 0.1) * cell;
+    float r = life * cell * 0.9;
+    float dist = length(px - centre);
+    acc += smoothstep(1.3, 0.0, abs(dist - r)) * (1.0 - life) * (1.0 - life) * step(0.6, hash(id + floor(t / period + h * 7.13)));
+  }
+  return acc;
+}
+void main() {
+  vec2 px = vUv * uRes;
+  float arrival = mix(uArrMin, uArrMax, texture2D(uA, vUv).r);
+  float since = uT - arrival;                       // how long ago this pixel flooded
+  float wet = smoothstep(-0.015, 0.03, since);
+  vec3 base = texture2D(uBase, vUv).rgb;
+  if (wet <= 0.001) { gl_FragColor = vec4(base, 1.0); return; }
+
+  float depth = max(depthAt(vUv, uT), 0.04);
+  float k = pow(clamp(depth, 0.0, 1.0), 0.7);
+
+  // Surface slope from the moving height field.
+  vec2 p = px / 55.0;
+  float e = 0.08;
+  float h0 = surface(p, uTime);
+  vec2 grad = vec2(surface(p + vec2(e, 0.0), uTime) - h0, surface(p + vec2(0.0, e), uTime) - h0) / e;
+
+  // Refraction: the street map wobbles a little under the water, more where deeper.
+  vec2 bend = grad * (0.6 + 1.8 * k) / uRes;
+  vec3 under = texture2D(uBase, vUv + bend).rgb;
+
+  // Water body colour and strength (same ramps as the static overlays).
+  vec3 shallowC = mix(vec3(110.0, 190.0, 235.0), vec3(38.0, 92.0, 178.0), uDark) / 255.0;
+  vec3 deepC = mix(vec3(25.0, 70.0, 160.0), vec3(120.0, 200.0, 255.0), uDark) / 255.0;
+  vec3 water = mix(shallowC, deepC, k);
+  float alpha = mix((95.0 + 140.0 * k) / 255.0, (120.0 + 120.0 * k) / 255.0, uDark);
+
+  // Light: soft glints where the surface faces the light, faint moving caustics in shallows.
+  vec3 n = normalize(vec3(-grad * 0.6, 1.0));
+  float spec = smoothstep(0.55, 1.0, pow(max(dot(n, normalize(vec3(0.35, -0.45, 1.0))), 0.0), 18.0));
+  // Soft light patches drifting over shallow water.
+  float caustic = smoothstep(0.35, 0.75, noise(p * 0.8 + uTime * 0.12) * noise(p * 1.1 - uTime * 0.09) * 1.8) * (1.0 - k);
+  float ring = uRain * ripples(px, uTime) * (0.5 + 0.5 * k);
+
+  // Bright, slightly foamy edge where the water is advancing right now.
+  float edge = smoothstep(0.0, 0.025, since) * (1.0 - smoothstep(0.03, 0.16, since));
+  float foam = edge * (0.15 + 0.85 * uFlow) * (0.75 + 0.25 * noise(px / 9.0 + uTime));
+
+  vec3 hi = vec3(1.0) * (spec * 0.22 + caustic * 0.07 + ring * 0.12 + foam * 0.40);
+  vec3 col = mix(under, water, alpha * wet) + hi * wet * mix(0.85, 1.0, uDark);
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gl'), slider = document.getElementById('t'),
+        timeEl = document.getElementById('time'), playBtn = document.getElementById('play'),
+        dayBtn = document.getElementById('dayBtn'), nightBtn = document.getElementById('nightBtn'),
+        rainBox = document.getElementById('rain');
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const W = __W__, H = __H__;
+  let dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  let T = +slider.value, playing = false, hold = 0, flow = 0, lastT = T;
+
+  function label(t) {
+    if (t < -0.02) return 'Before the rain';
+    const m = Math.round(t * 15);
+    return m === 0 ? 'Now' : `+${m} min`;
+  }
+
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false });
+  if (!gl) {
+    document.getElementById('fallback').hidden = false;
+    canvas.insertAdjacentHTML('afterend', '<div class="nogl">This browser has no WebGL, so the animation can\'t run here.</div>');
+    return;
+  }
+  const compile = (type, id) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, document.getElementById(id).textContent);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, 'vs'));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, 'fs'));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const U = name => gl.getUniformLocation(prog, name);
+
+  function texture(unit, src) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        resolve(tex);
+      };
+      img.src = src;
+    });
+  }
+  const BASE_DAY = 'data:image/jpeg;base64,__BASE_DAY__';
+  const BASE_NIGHT = 'data:image/jpeg;base64,__BASE_NIGHT__';
+  let texDay, texNight;
+
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = canvas.clientWidth || W;
+    const w = Math.round(cssW * dpr), h = Math.round(cssW * dpr * H / W);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+
+  function setTheme(d) {
+    dark = d;
+    document.body.classList.toggle('dark', d);
+    dayBtn.setAttribute('aria-pressed', String(!d));
+    nightBtn.setAttribute('aria-pressed', String(d));
+  }
+  function setPlaying(on) {
+    playing = on;
+    playBtn.setAttribute('aria-pressed', String(on));
+    playBtn.textContent = on ? '❚❚ Pause' : '▶ Play';
+    if (on && T >= 3.99) { T = -1; hold = 0; }
+  }
+  dayBtn.onclick = () => setTheme(false);
+  nightBtn.onclick = () => setTheme(true);
+  playBtn.onclick = () => setPlaying(!playing);
+  slider.addEventListener('input', () => { setPlaying(false); T = +slider.value; });
+  setTheme(dark);
+
+  let prev = performance.now(), start = prev;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - prev) / 1000);
+    prev = now;
+    if (playing) {
+      if (T < 4) T = Math.min(4, T + dt * 0.42);           // about 12 s from dry to +60 min
+      else if ((hold += dt) > 2.2) { T = -1; hold = 0; }   // rest at +60, then replay
+      slider.value = T.toFixed(2);
+    }
+    // Edge glow follows how fast the water is moving (playing or dragging).
+    const speed = Math.abs(T - lastT) / Math.max(dt, 1e-3);
+    flow += ((speed > 0.05 ? 1 : 0) - flow) * Math.min(1, dt * 4);
+    lastT = T;
+    timeEl.textContent = label(T);
+
+    resize();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, dark ? texNight : texDay);
+    gl.uniform1i(U('uBase'), 0);
+    gl.uniform1i(U('uA'), 1);
+    gl.uniform1i(U('uB'), 2);
+    gl.uniform2f(U('uRes'), W, H);
+    gl.uniform1f(U('uT'), T);
+    gl.uniform1f(U('uTime'), reduced ? 0 : (now - start) / 1000);
+    gl.uniform1f(U('uDark'), dark ? 1 : 0);
+    gl.uniform1f(U('uFlow'), flow);
+    gl.uniform1f(U('uRain'), rainBox.checked && !reduced ? 1 : 0);
+    gl.uniform1f(U('uArrMin'), __ARR_MIN__);
+    gl.uniform1f(U('uArrMax'), __ARR_MAX__);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    requestAnimationFrame(frame);
+  }
+
+  Promise.all([
+    texture(0, BASE_DAY), texture(3, BASE_NIGHT),
+    texture(1, 'data:image/png;base64,__TEX_A__'), texture(2, 'data:image/png;base64,__TEX_B__'),
+  ]).then(([d, n]) => {
+    texDay = d; texNight = n;
+    window.__floodReady = true;
+    window.__setT = v => { setPlaying(false); T = v; slider.value = v; };  // for automated checks
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body></html>
